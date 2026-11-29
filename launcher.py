@@ -18,13 +18,22 @@ import logging
 # ---------------------------------------------------------------------------
 if getattr(sys, 'frozen', False):
     bundle_dir = sys._MEIPASS
+    exe_dir = os.path.dirname(sys.executable)
 else:
     bundle_dir = os.path.dirname(os.path.abspath(__file__))
+    exe_dir = bundle_dir
 
 if bundle_dir not in sys.path:
     sys.path.insert(0, bundle_dir)
 
-os.chdir(bundle_dir)
+os.chdir(exe_dir)
+
+# Ensure portable data/upload directories exist next to SmartFace.exe
+for _rel_dir in ('data', os.path.join('uploads', 'face_samples')):
+    try:
+        os.makedirs(os.path.join(exe_dir, _rel_dir), exist_ok=True)
+    except Exception:
+        pass
 
 # ---------------------------------------------------------------------------
 # Robust logging to file (fallback to bundle dir, home, or temp)
@@ -141,16 +150,15 @@ def _serve():
     global _server_error
     try:
         from waitress import serve
-        from app import create_app
+        from app import app
         logger.info('SmartFace server starting...')
-        app = create_app()
         logger.info('SmartFace server ready at %s', URL)
         serve(app, host='127.0.0.1', port=5000, threads=8)
     except Exception as exc:
         _server_error = str(exc)
         logger.exception('Server crashed: %s', exc)
 
-def _wait_for_server(timeout=15):
+def _wait_for_server(timeout=60):
     deadline = time.time() + timeout
     while time.time() < deadline:
         if _server_error:
@@ -176,7 +184,7 @@ if __name__ == '__main__':
         logger.info('Browser opened at %s', URL)
         webbrowser.open(URL)
     else:
-        logger.error('Server did not respond within 15 seconds: %s', _server_error)
+        logger.error('Server did not respond within 60 seconds: %s', _server_error)
         err_detail = f"\n\nError: {_server_error}" if _server_error else ""
         try:
             import ctypes

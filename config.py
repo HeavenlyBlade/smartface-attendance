@@ -58,7 +58,21 @@ if SECRET_KEY == "change-me-in-production" and not _debug_mode and not _test_mod
 # File storage
 # ---------------------------------------------------------------------------
 
-UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "uploads/face_samples")
+_raw_upload_dir: str = os.getenv("UPLOAD_DIR", "uploads/face_samples")
+if getattr(sys, "frozen", False) and not os.path.isabs(_raw_upload_dir):
+    _portable_uploads = os.path.join(os.path.dirname(sys.executable), _raw_upload_dir)
+    try:
+        os.makedirs(_portable_uploads, exist_ok=True)
+        UPLOAD_DIR: str = _portable_uploads
+    except Exception:
+        UPLOAD_DIR = os.path.join(
+            os.environ.get("APPDATA", os.path.expanduser("~")),
+            "SmartFace",
+            _raw_upload_dir,
+        )
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+else:
+    UPLOAD_DIR: str = _raw_upload_dir
 
 # ---------------------------------------------------------------------------
 # Camera / image quality

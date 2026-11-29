@@ -123,12 +123,36 @@ coll = COLLECT(
     name='SmartFace',
 )
 
-# Post-build: Ensure .env is copied into dist/SmartFace/
+# Post-build: Ensure .env, portable data/uploads dirs, and README_DEPLOY.txt exist in dist/SmartFace/
 import shutil
 _spec_dir = os.path.dirname(os.path.abspath(SPEC))
-_dist_env = os.path.join(_spec_dir, 'dist', 'SmartFace', '.env')
+_dist_dir = os.path.join(_spec_dir, 'dist', 'SmartFace')
+_dist_env = os.path.join(_dist_dir, '.env')
 _src_env = os.path.join(_spec_dir, '.env')
 if os.path.exists(_src_env):
     shutil.copy2(_src_env, _dist_env)
     print(f'INFO: Copied .env to {_dist_env}')
+
+for _rel in ('data', os.path.join('uploads', 'face_samples')):
+    os.makedirs(os.path.join(_dist_dir, _rel), exist_ok=True)
+
+_readme_path = os.path.join(_dist_dir, 'README_DEPLOY.txt')
+with open(_readme_path, 'w', encoding='utf-8') as _rf:
+    _rf.write(
+        "SmartFace — Portable Deployment Guide\n"
+        "=====================================\n\n"
+        "1. Copy the ENTIRE 'SmartFace' folder (SmartFace.exe, _internal, .env, data, uploads)\n"
+        "   to the target Windows 10/11 (64-bit) PC. Do NOT copy SmartFace.exe alone.\n"
+        "2. Place the folder in a writable location (e.g. Desktop, Documents, or C:\\SmartFace).\n"
+        "   Avoid C:\\Program Files unless running as Administrator.\n"
+        "3. If transferred as a .zip from the internet, right-click the .zip -> Properties ->\n"
+        "   check 'Unblock' -> OK before extracting.\n"
+        "4. Double-click SmartFace.exe. First launch may take 20-45 seconds while Windows\n"
+        "   Defender scans the bundled libraries and loads the facial recognition models.\n"
+        "5. All portable data is stored inside this folder:\n"
+        "     - Database:    data\\smartface.db\n"
+        "     - Face photos: uploads\\face_samples\\\n"
+        "     - Logs:        smartface.log\n"
+    )
+print(f'INFO: Wrote {_readme_path}')
 
