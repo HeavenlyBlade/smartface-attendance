@@ -305,6 +305,7 @@
                       data-idnum="{{ user.id_number | e }}"
                       data-role="{{ user.role | e }}"
                       data-dept="{{ (user.department or '') | e }}"
+                      data-sched="{{ user.schedule_id if user.schedule_id else '' }}"
                     >
                       Edit
                     </button>
@@ -513,6 +514,31 @@
         />
       </div>
 
+      <div class="form-group">
+        <label class="form-label" for="edit-schedule">Assigned Schedule</label>
+        <select id="edit-schedule" name="schedule_id" class="form-control">
+          <option value="">-- No specific schedule (auto-match by role/dept) --</option>
+          {% if schedules is defined %}
+            {% set student_scheds = schedules | selectattr('role', 'equalto', 'student') | selectattr('is_active') | list %}
+            {% set faculty_scheds = schedules | selectattr('role', 'equalto', 'faculty') | selectattr('is_active') | list %}
+            {% if student_scheds %}
+            <optgroup label="Student Schedules">
+              {% for s in student_scheds %}
+              <option value="{{ s.id }}">{{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+            {% if faculty_scheds %}
+            <optgroup label="Faculty / Staff Schedules">
+              {% for s in faculty_scheds %}
+              <option value="{{ s.id }}">{{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+          {% endif %}
+        </select>
+      </div>
+
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-primary" onclick="closeEditModal()">
           Cancel
@@ -614,7 +640,8 @@ document.addEventListener('click', function(e) {
       editBtn.dataset.name,
       editBtn.dataset.idnum,
       editBtn.dataset.role,
-      editBtn.dataset.dept
+      editBtn.dataset.dept,
+      editBtn.dataset.sched
     );
     return;
   }
@@ -642,7 +669,7 @@ document.addEventListener('click', function(e) {
 /* ---------------------------------------------------------------------------
    Edit Modal
    --------------------------------------------------------------------------- */
-function openEditModal(userId, fullName, idNumber, role, department) {
+function openEditModal(userId, fullName, idNumber, role, department, schedId) {
   var form     = document.getElementById('editForm');
   var backdrop = document.getElementById('editModalBackdrop');
 
@@ -657,6 +684,11 @@ function openEditModal(userId, fullName, idNumber, role, department) {
   var roleSelect = document.getElementById('edit-role');
   for (var i = 0; i < roleSelect.options.length; i++) {
     roleSelect.options[i].selected = (roleSelect.options[i].value === role);
+  }
+
+  var schedSelect = document.getElementById('edit-schedule');
+  if (schedSelect) {
+    schedSelect.value = schedId || '';
   }
 
   backdrop.classList.add('open');

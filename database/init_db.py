@@ -62,6 +62,14 @@ def _ensure_migrations(conn) -> None:
         if "role" not in sched_cols:
             conn.execute("ALTER TABLE schedules ADD COLUMN role TEXT NOT NULL DEFAULT 'student'")
 
+        user_cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "schedule_id" not in user_cols:
+            try:
+                conn.execute("ALTER TABLE users ADD COLUMN schedule_id INTEGER REFERENCES schedules(id)")
+            except Exception as e:
+                if "duplicate column" not in str(e).lower():
+                    raise
+
         cols = [r[1] for r in conn.execute("PRAGMA table_info(attendance)").fetchall()]
         if "schedule_id" not in cols:
             conn.execute("ALTER TABLE attendance ADD COLUMN schedule_id INTEGER REFERENCES schedules(id)")

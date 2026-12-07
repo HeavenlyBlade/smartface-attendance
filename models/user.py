@@ -12,7 +12,7 @@ from models.db import execute_query
 
 logger = logging.getLogger(__name__)
 
-_UPDATABLE_FIELDS = {"full_name", "department", "role", "id_number", "email"}
+_UPDATABLE_FIELDS = {"full_name", "department", "role", "id_number", "email", "schedule_id"}
 
 
 def get_user_by_email(email: str) -> dict | None:
@@ -64,6 +64,7 @@ def create_user(
 
 
 def update_user(user_id: int, fields: dict) -> bool:
+    # Allow None values for nullable fields (e.g. schedule_id); only filter unknown keys
     safe = {k: v for k, v in fields.items() if k in _UPDATABLE_FIELDS}
     if not safe:
         logger.warning("update_user(%s): no valid fields provided — skipping", user_id)
@@ -138,7 +139,7 @@ def list_users(page: int = 1, per_page: int = 25, search: str = "") -> dict:
         pages: int = max(1, math.ceil(total / per_page))
 
         data_sql = (
-            "SELECT id, full_name, id_number, role, department, is_active, email, created_at "
+            "SELECT id, full_name, id_number, role, department, is_active, email, created_at, schedule_id "
             "FROM users " + where +
             " ORDER BY full_name ASC LIMIT ? OFFSET ?"
         )

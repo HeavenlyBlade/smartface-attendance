@@ -57,6 +57,8 @@ def enroll():
     department = str(data.get("department", "")).strip()
     role       = str(data.get("role",       "")).strip().lower()
     samples_b64: list = data.get("samples", [])
+    schedule_id_raw = data.get("schedule_id")
+    schedule_id = int(schedule_id_raw) if schedule_id_raw is not None else None
 
     missing = [f for f, v in [
         ("full_name", full_name), ("email", email), ("id_number", id_number),
@@ -70,6 +72,16 @@ def enroll():
 
     if not isinstance(samples_b64, list) or not (3 <= len(samples_b64) <= 5):
         return jsonify({"error": "Between 3 and 5 face samples are required."}), 400
+
+    # Validate schedule_id if provided
+    if schedule_id is not None:
+        sched_row = execute_query(
+            "SELECT id FROM schedules WHERE id = ? AND is_active = 1 LIMIT 1",
+            params=(schedule_id,),
+            fetchone=True,
+        )
+        if not sched_row:
+            return jsonify({"error": f"Schedule ID {schedule_id} does not exist or is inactive."}), 400
 
     # 3. Decode base64 samples → raw JPEG bytes
     raw_samples: list = []
@@ -130,9 +142,9 @@ def enroll():
             cursor = conn.cursor()
             cursor.execute(
                 "INSERT INTO users "
-                "(full_name, email, password_hash, role, id_number, department, consent_given) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (full_name, email, password_hash, role, id_number, department, 1),
+                "(full_name, email, password_hash, role, id_number, department, consent_given, schedule_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (full_name, email, password_hash, role, id_number, department, 1, schedule_id),
             )
             new_user_id = cursor.lastrowid
             if not new_user_id:

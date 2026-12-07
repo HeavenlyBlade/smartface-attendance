@@ -430,8 +430,9 @@
     var idNumber   = document.getElementById('id-number').value.trim();
     var department = document.getElementById('department').value.trim();
     var role       = document.getElementById('role').value;
+    var scheduleId = document.getElementById('schedule-select') ? parseInt(document.getElementById('schedule-select').value) || null : null;
 
-    // Strip the data-URL prefix ?Esend only the raw base64 content
+    // Strip the data-URL prefix — send only the raw base64 content
     var samplesBase64 = capturedSamples.map(function (url) {
       return url.split(',')[1] || url;
     });
@@ -442,6 +443,7 @@
       id_number:     idNumber,
       department:    department,
       role:          role,
+      schedule_id:   scheduleId,
       consent_given: 1,
       samples:       samplesBase64
     };

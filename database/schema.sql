@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     consent_given INTEGER NOT NULL DEFAULT 0,
     is_active     INTEGER NOT NULL DEFAULT 1,
     must_change_password INTEGER NOT NULL DEFAULT 0,
+    schedule_id   INTEGER REFERENCES schedules(id),
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

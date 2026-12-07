@@ -159,12 +159,18 @@ def get_schedule_for_user(user_id: int, current_dt: Optional[datetime] = None) -
 
     day_name = DAY_NAMES[current_dt.weekday()]
 
-    # Fetch user's department and role
+    # Fetch user's department, role, and explicit schedule_id
     user_row = execute_query(
-        "SELECT department, role FROM users WHERE id = ? LIMIT 1",
+        "SELECT department, role, schedule_id FROM users WHERE id = ? LIMIT 1",
         params=(user_id,),
         fetchone=True,
     )
+
+    # Check explicit schedule_id assignment first
+    if user_row and user_row["schedule_id"]:
+        pinned = get_schedule_by_id(int(user_row["schedule_id"]))
+        if pinned and pinned.get("is_active"):
+            return pinned
     user_dept = (user_row["department"] if user_row and user_row["department"] else "").strip().lower()
     user_role = (user_row["role"] if user_row and user_row["role"] else "student").strip().lower()
 

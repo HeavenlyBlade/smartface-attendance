@@ -128,6 +128,7 @@ def users():
         pass
     for u in user_list:
         u["enc_count"] = enc_counts.get(u["id"], 0)
+    all_schedules = get_all_schedules(only_active=True)
     return render_template(
         "users.html",
         users=user_list,
@@ -135,6 +136,7 @@ def users():
         pages=result["pages"],
         current_page=page,
         search=search,
+        schedules=all_schedules,
     )
 
 
@@ -220,6 +222,17 @@ def edit_user_route(user_id: int):
         value = request.form.get(field, "").strip()
         if value:
             fields[field] = value
+
+    # schedule_id is nullable — accept empty string as None
+    sched_raw = request.form.get("schedule_id", "").strip()
+    if sched_raw:
+        try:
+            fields["schedule_id"] = int(sched_raw)
+        except ValueError:
+            flash("Invalid schedule ID.", "error")
+            return redirect(url_for("admin.users"))
+    else:
+        fields["schedule_id"] = None
 
     if not fields:
         flash("No valid fields were provided for update.", "warning")

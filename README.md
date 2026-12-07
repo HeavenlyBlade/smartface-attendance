@@ -100,7 +100,7 @@ This creates 1 admin, 5 faculty, and 24 students with 3 weeks of realistic atten
 
 **Default admin credentials:**
 - Email: `admin@sacli.edu.ph`
-- Password: `SmartFace2024!`
+- Password: `SmartFace2026`
 
 ---
 
