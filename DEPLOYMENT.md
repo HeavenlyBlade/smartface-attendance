@@ -1,246 +1,244 @@
-# SmartFace — Deployment Guide
+# SmartFace — Setup & Deployment Guide
 
-> Two deployment modes: **Local/LAN** (full features, for live demo) and **Render** (cloud, web pages only).
-
----
-
-## Architecture
-
-```
-Browser (getUserMedia)
-  → POST /api/recognize  (base64 JPEG, every 500ms)
-  → face_service.py      (CNN detect → dlib 128-dim → EAR liveness → Euclidean match)
-  → attendance_service.py (30s debounce → INSERT ON CONFLICT)
-  → Supabase PostgreSQL
-```
-
-**Stack:** Python 3.11 · Flask · Waitress · psycopg2 · face_recognition (dlib-bin) · OpenCV  
-**Database:** Supabase (PostgreSQL) — shared between local and Render
+Two ways to run SmartFace:
+- **Option A — Run from source** (requires Python 3.11, full setup below)
+- **Option B — Run the .exe** (no Python needed, just double-click)
 
 ---
 
-## Local / LAN Deployment
+## Option A — Run from Source
 
-### Prerequisites
+### Requirements
 
 | Requirement | Version | Notes |
 |---|---|---|
-| Python | 3.11.x | Do NOT use 3.12+ — dlib wheels only exist for ≤3.11 |
-| MySQL | 8.0 | Not needed (migrated to Supabase) |
-| pip | any | Comes with Python |
+| Windows | 10 or 11 | Tested on Windows 10/11 64-bit |
+| Python | **3.11.x only** | 3.12+ breaks dlib. Download: https://python.org/downloads/release/python-3119/ |
+| Git | any | Optional — only needed to clone from GitHub |
+| Webcam | any | Built-in or USB |
 
-### Install dependencies
+---
 
-```bash
-# Core dependencies (for Render / cloud — no face recognition)
-py -3.11 -m pip install -r requirements.txt
+### Step 1 — Get the project files
 
-# Face recognition (local only — requires dlib-bin pre-compiled wheel)
+**From GitHub:**
+```
+git clone https://github.com/HeavenlyBlade/smartface-attendance.git
+cd smartface-attendance
+```
+
+**Or copy the SmartFace folder directly** to the target machine.
+
+---
+
+### Step 2 — Install dlib and face_recognition
+
+Open a terminal inside the SmartFace folder and run these **in order**:
+
+```
 py -3.11 -m pip install dlib-bin==20.0.1
 py -3.11 -m pip install face_recognition==1.3.0 --no-deps
 py -3.11 -m pip install face-recognition-models
-py -3.11 -m pip install psycopg2-binary==2.9.9
 ```
 
-### Download shape predictor (liveness detection)
+Then install the rest of the dependencies:
 
-```bash
-# ~95MB — only needs to be downloaded once
+```
+py -3.11 -m pip install -r requirements-local.txt
+```
+
+> If `dlib-bin==20.0.1` fails, try `dlib-bin==19.24.4`.
+> If that also fails, see the **dlib from source** section at the bottom.
+
+---
+
+### Step 3 — Download the shape predictor
+
+This ~95MB file is required for liveness detection (blink check).
+Run this once — it downloads and extracts automatically:
+
+```
 py -3.11 -c "
 import urllib.request, bz2, os, pathlib
 pathlib.Path('models').mkdir(exist_ok=True)
-dat = 'models/shape_predictor_68_face_landmarks.dat'
 url = 'http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2'
-urllib.request.urlretrieve(url, dat+'.bz2')
-with bz2.open(dat+'.bz2') as i, open(dat,'wb') as o: o.write(i.read())
-os.remove(dat+'.bz2')
-print('Done:', os.path.getsize(dat), 'bytes')
+out = 'models/shape_predictor_68_face_landmarks.dat'
+print('Downloading shape predictor (~95MB)...')
+urllib.request.urlretrieve(url, out + '.bz2')
+with bz2.open(out + '.bz2') as i, open(out, 'wb') as o:
+    o.write(i.read())
+os.remove(out + '.bz2')
+print('Done. Size:', os.path.getsize(out), 'bytes')
 "
 ```
 
-### Configure `.env`
+Expected output: `Done. Size: 99693937 bytes`
 
-Copy `.env.example` to `.env` and fill in:
+---
 
-```env
-DATABASE_URL=postgresql://postgres.<project_id>:<password>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres
-SECRET_KEY=<generate with: py -3.11 -c "import secrets; print(secrets.token_hex(32))">
+### Step 4 — Check the .env file
+
+The `.env` file should already be configured. Open it in VS Code to verify:
+
+```
+SECRET_KEY=<a long random string — do not change>
 TOLERANCE=0.45
 LATE_TIME=08:00:00
 BRIGHTNESS_THRESHOLD=50
 UPLOAD_DIR=uploads/face_samples
 ```
 
-> ⚠️ **Never edit `.env` with Notepad** — it adds a UTF-8 BOM that breaks python-dotenv.  
-> Use VS Code or Notepad++ (set encoding to UTF-8 without BOM).
+> If the file is missing, copy `.env.example` to `.env` and generate a secret key:
+> ```
+> py -3.11 -c "import secrets; print(secrets.token_hex(32))"
+> ```
+> Paste the result as `SECRET_KEY`.
 
-### Run locally
+> **Important:** Never edit `.env` with Windows Notepad — it adds a hidden BOM character
+> that breaks the app. Use VS Code or Notepad++ (save as UTF-8 without BOM).
 
-```bash
-# Standard (localhost only)
-py -3.11 serve.py
+---
 
-# LAN access (all devices on same WiFi)
-# getUserMedia requires HTTPS for non-localhost — use --ssl flag
-py -3.11 serve.py --ssl
-# Then access: https://192.168.x.x:5000  (accept the self-signed cert warning)
+### Step 5 — Run the app
+
+```
+py -3.11 app.py
 ```
 
-### Default credentials
+Open: **http://127.0.0.1:5000**
+
+The SQLite database is created automatically on first run at:
+`C:\Users\<YourName>\AppData\Roaming\SmartFace\smartface.db`
+
+Two accounts are seeded automatically:
 
 | Email | Password | Role |
 |---|---|---|
 | `admin@sacli.edu.ph` | `Admin123` | Admin |
-| `jose.reyes@sacli.edu.ph` | `Admin123` | Faculty |
-| `angelica.torres@sacli.edu.ph` | `Admin123` | Student |
-
-> All 30 seeded users share the password `Admin123`.
+| `test.faculty@sacli.edu.ph` | `Admin123` | Faculty |
 
 ---
 
-## Supabase Setup (Database)
+## Option B — Run the .exe (No Python Required)
 
-1. Go to **supabase.com** → create a free project
-2. **Settings → Database → Connection pooling → Session pooler URI** → copy it
-3. Paste into `DATABASE_URL` in `.env`
-4. Run schema in Supabase **SQL Editor**:
+The `dist\SmartFace\` folder contains a self-contained build.
 
-```sql
--- Paste contents of database/schema_pg.sql
+### To run:
+1. Copy the entire `dist\SmartFace\` folder to the target machine
+   (both `SmartFace.exe` and `_internal\` must stay together)
+2. Double-click **SmartFace.exe**
+3. The browser opens automatically at `http://localhost:5000`
+4. No console window — server runs silently in background
+
+### To stop:
+Open **Task Manager** → find **SmartFace.exe** → **End Task**
+
+### If it fails to start:
+Check the log file at:
+`C:\Users\<YourName>\AppData\Roaming\SmartFace\smartface.log`
+
+### To rebuild the .exe after code changes:
 ```
-
-5. Seed users:
-
-```bash
-py -3.11 database/seed.py
+py -3.11 -m pip install pyinstaller
+py -3.11 -m PyInstaller smartface.spec
 ```
-
-> The app also auto-initializes on first boot via `database/init_db.py` if tables don't exist.
+Output is in `dist\SmartFace\`.
 
 ---
 
-## Render (Cloud) Deployment
+## First-Time Use Checklist
 
-> ⚠️ Face recognition is **disabled** on Render free tier (512MB RAM).  
-> The kiosk page loads but shows "Waiting for face..." — this is expected.  
-> All other pages (Dashboard, Reports, Audit, Users) work fully.
+After the app starts, do this in order:
 
-### Steps
-
-1. Push to GitHub: `git push origin main`
-2. Go to **render.com** → New Project → Deploy from GitHub
-3. Select `smartface-attendance` repository
-4. Settings:
-   - **Runtime:** Python
-   - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `python serve.py`
-   - **Instance Type:** Free
-5. **Environment** tab → add all variables from your `.env` (except `DB_*` — use `DATABASE_URL` instead)
-6. Deploy
-
-### Environment variables for Render
-
-| Key | Value |
-|---|---|
-| `DATABASE_URL` | Supabase session pooler URI |
-| `SECRET_KEY` | Same as local `.env` |
-| `PYTHON_VERSION` | `3.11.9` |
-| `TOLERANCE` | `0.45` |
-| `LATE_TIME` | `08:00:00` |
-| `BRIGHTNESS_THRESHOLD` | `50` |
-| `UPLOAD_DIR` | `uploads/face_samples` |
-
-### Render limitations
-
-| Feature | Local | Render |
-|---|---|---|
-| Login / Dashboard / Reports | ✅ | ✅ |
-| User Management / Audit | ✅ | ✅ |
-| Face enrollment | ✅ | ❌ (no dlib) |
-| Kiosk recognition | ✅ | ❌ (no RAM) |
-| PDF/CSV export | ✅ | ✅ |
-| Cold start after idle | instant | ~30s |
-| Uploaded face JPEGs | persistent | ephemeral (wiped on redeploy) |
+- [ ] Log in as `admin@sacli.edu.ph` / `Admin123`
+- [ ] Go to **Manage → Schedules** and create at least one schedule
+      (e.g. "BSIT Morning" — Student, BSIT, Mon-Fri, 07:00–12:00, 15 min grace)
+- [ ] Go to **Enroll** and enroll the first student:
+      - Step 1: Capture 3–5 face samples (watch the Sharpness indicator — stay at "Good")
+      - Step 2: Fill in name, ID, program, assign a schedule
+- [ ] Open the **Kiosk** page and stand in front of the camera
+      - Wait for models to load (~2s on first open)
+      - Blink once — the system requires a blink before the first match is accepted
+      - Green box + name = recognized
+- [ ] Check **Dashboard** to confirm the attendance row was recorded
 
 ---
 
-## File Structure
+## LAN Access (Kiosk on a Separate Device)
 
-```
-SmartFace/
-├── app.py                    Flask application factory
-├── serve.py                  Waitress production server launcher
-├── config.py                 Environment variable loader
-├── requirements.txt          Cloud dependencies (no dlib)
-├── requirements-local.txt    Local dependencies (includes dlib instructions)
-├── runtime.txt               Python version pin for Render
-├── render.yaml               Render deployment config
-├── .env                      Local secrets (NOT committed to git)
-├── .env.example              Template for .env
-│
-├── models/
-│   ├── db.py                 PostgreSQL connection pool (psycopg2)
-│   ├── user.py               User data access
-│   ├── attendance.py         Attendance data access
-│   └── audit.py              Audit log data access
-│
-├── routes/
-│   ├── auth.py               Login, logout, role_required decorator
-│   ├── admin.py              Enrollment, user management, audit log
-│   ├── attendance.py         Kiosk, dashboard, reports, PDF/CSV export
-│   └── api.py                JSON endpoints (recognize, enroll, live-feed)
-│
-├── services/
-│   ├── face_service.py       Encoding cache, CNN recognition, EAR liveness
-│   └── attendance_service.py Debounce logic, status assignment
-│
-├── database/
-│   ├── schema.sql            PostgreSQL table definitions
-│   ├── schema_pg.sql         PostgreSQL schema (same, explicit PG syntax)
-│   ├── seed.py               30 demo users + 3 weeks attendance data
-│   └── init_db.py            Auto-init on first boot
-│
-├── static/
-│   ├── css/style.css         SACLI design system
-│   ├── js/camera.js          Kiosk capture loop + face mesh overlay
-│   ├── js/enroll.js          Enrollment webcam + MediaPipe face detection
-│   ├── js/dashboard.js       Live feed polling
-│   ├── audio/                success.wav + fail.wav audio cues
-│   └── img/                  sacli_logo.png + favicon.ico
-│
-└── templates/
-    ├── base.html             Navbar, flash messages, toast system
-    ├── login.html            Login page
-    ├── dashboard.html        Cards + charts + live table
-    ├── kiosk.html            Full-screen recognition UI
-    ├── enroll.html           Enrollment form + webcam
-    ├── users.html            User management table
-    ├── reports.html          Filtered attendance report + export
-    ├── audit.html            Audit log viewer
-    └── my_attendance.html    Student self-service
-```
+`getUserMedia` (webcam) requires either `localhost` or HTTPS.
+To access the kiosk from another device on the same network:
 
----
-
-## Key Configuration Values
-
-| Variable | Default | Description |
-|---|---|---|
-| `TOLERANCE` | `0.45` | Face match Euclidean distance threshold (lower = stricter) |
-| `LATE_TIME` | `08:00:00` | Time-in cutoff for "present" vs "late" |
-| `BRIGHTNESS_THRESHOLD` | `50` | Mean pixel value (0–255) for low-light warning |
-| `UPLOAD_DIR` | `uploads/face_samples` | Where enrollment JPEGs are saved |
+1. Install pyopenssl: `py -3.11 -m pip install pyopenssl`
+2. In `app.py`, find the bottom `app.run(...)` line and change to:
+   ```python
+   app.run(host='0.0.0.0', port=5000, ssl_context='adhoc', debug=False, use_reloader=False)
+   ```
+3. Access from another device: `https://192.168.x.x:5000`
+   (accept the self-signed certificate warning in the browser)
 
 ---
 
 ## Troubleshooting
 
-| Problem | Likely Cause | Fix |
-|---|---|---|
-| `DATABASE_URL: NOT SET` | `.env` has BOM | Resave `.env` as UTF-8 without BOM in VS Code |
-| `Invalid credentials` | Password mismatch or wrong DB | Run `py -3.11 database/seed.py` to re-seed |
-| Kiosk not recognizing | Empty cache or wrong encodings | Re-enroll via `/users` → Re-enroll → `/enroll` |
-| Liveness not working | Shape predictor missing | Download `shape_predictor_68_face_landmarks.dat` (see above) |
-| `face_recognition` not found | `--no-deps` install missing models | `py -3.11 -m pip install face-recognition-models` |
-| Render 502 on first request | Cold start + model load | Wait 60s after deploy, then access |
-| Camera blocked on LAN | HTTP not HTTPS | Use `py -3.11 serve.py --ssl` |
+| Problem | Solution |
+|---|---|
+| `dlib-bin` install fails | Try `pip install dlib-bin==19.24.4` or see **dlib from source** below |
+| `No module named face_recognition` | Run `pip install face_recognition==1.3.0 --no-deps` and `pip install face-recognition-models` |
+| Shape predictor not found | Re-run Step 3 (download script) |
+| Camera permission denied | Click the camera icon in the browser address bar and allow access |
+| Face not recognized | Re-enroll with better lighting. Make sure to blink in front of the camera |
+| "Waiting for face..." on kiosk | Hard-refresh the page (`Ctrl+Shift+R`). Check camera permission |
+| App crashes on start | Check `%APPDATA%\SmartFace\smartface.log` |
+| `.env` variables not loading | Resave `.env` as **UTF-8 without BOM** in VS Code |
+| DB locked / already in use | Only one instance of SmartFace can run — check Task Manager for existing process |
+| Kiosk bounding box on wrong side | Expected — the video is mirrored (like a mirror), box follows correctly |
+| Enrollment "blurry" error | Improve lighting, hold still, watch the Sharpness indicator on the capture page |
+
+---
+
+## dlib from Source (Last Resort)
+
+If no pre-compiled wheel works:
+
+1. Download **Visual C++ Build Tools** from:
+   https://visualstudio.microsoft.com/visual-cpp-build-tools/
+   Install with **"C++ build tools"** workload selected.
+
+2. Install cmake:
+   ```
+   py -3.11 -m pip install cmake
+   ```
+
+3. Build dlib from source:
+   ```
+   py -3.11 -m pip install dlib
+   py -3.11 -m pip install face_recognition==1.3.0 --no-deps
+   py -3.11 -m pip install face-recognition-models
+   ```
+
+---
+
+## Re-seeding the Database
+
+To wipe all data and start fresh:
+
+```
+py -3.11 -c "
+import sys, os; sys.path.insert(0,'.')
+import dotenv; dotenv.load_dotenv()
+from models.db import execute_query, get_connection
+execute_query('DELETE FROM face_encodings', commit=True)
+execute_query('DELETE FROM attendance', commit=True)
+execute_query('DELETE FROM audit_logs', commit=True)
+execute_query('DELETE FROM users', commit=True)
+execute_query('DELETE FROM schedules', commit=True)
+execute_query('DELETE FROM sqlite_sequence', commit=True)
+print('Database cleared.')
+"
+py -3.11 database/seed.py
+```
+
+---
+
+*SmartFace — SACLI Capstone Project | Python 3.11 · Flask · dlib · SQLite*
