@@ -515,7 +515,7 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="edit-schedule">Assigned Schedule</label>
+        <label class="form-label" for="edit-schedule">Primary Schedule (Legacy)</label>
         <select id="edit-schedule" name="schedule_id" class="form-control">
           <option value="">-- No specific schedule (auto-match by role/dept) --</option>
           {% if schedules is defined %}
@@ -537,6 +537,41 @@
             {% endif %}
           {% endif %}
         </select>
+        <small class="form-text text-muted">Legacy single-schedule field (maintained for compatibility)</small>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Assigned Schedules (Multiple)</label>
+        <div id="assigned-schedules-list" style="margin-bottom: 0.5rem; min-height: 40px; border: 1px solid #dee2e6; border-radius: 4px; padding: 0.5rem; background: #f8f9fa;">
+          <div class="text-muted" style="font-size: 0.875rem;">Loading schedules...</div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <select id="schedule-to-add" class="form-control" style="flex: 1;">
+            <option value="">-- Select schedule to add --</option>
+            {% if schedules is defined %}
+              {% set student_scheds = schedules | selectattr('role', 'equalto', 'student') | selectattr('is_active') | list %}
+              {% set faculty_scheds = schedules | selectattr('role', 'equalto', 'faculty') | selectattr('is_active') | list %}
+              {% if student_scheds %}
+              <optgroup label="Student Schedules">
+                {% for s in student_scheds %}
+                <option value="{{ s.id }}">{{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+              {% if faculty_scheds %}
+              <optgroup label="Faculty / Staff Schedules">
+                {% for s in faculty_scheds %}
+                <option value="{{ s.id }}">{{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+            {% endif %}
+          </select>
+          <button type="button" class="btn btn-sm btn-outline-primary" onclick="addScheduleToUser()" style="white-space: nowrap;">
+            + Add Schedule
+          </button>
+        </div>
+        <small class="form-text text-muted">Add multiple schedules for users with varying time requirements</small>
       </div>
 
       <div class="modal-footer">
@@ -669,9 +704,14 @@ document.addEventListener('click', function(e) {
 /* ---------------------------------------------------------------------------
    Edit Modal
    --------------------------------------------------------------------------- */
+var currentEditUserId = null; // Track which user is being edited
+
 function openEditModal(userId, fullName, idNumber, role, department, schedId) {
   var form     = document.getElementById('editForm');
   var backdrop = document.getElementById('editModalBackdrop');
+
+  // Store current user ID for schedule management
+  currentEditUserId = userId;
 
   // Point the form action to the correct user
   form.action = '/users/' + userId + '/edit';
@@ -691,8 +731,165 @@ function openEditModal(userId, fullName, idNumber, role, department, schedId) {
     schedSelect.value = schedId || '';
   }
 
+  // Load assigned schedules
+  loadUserSchedules(userId);
+
   backdrop.classList.add('open');
   document.getElementById('edit-full-name').focus();
+}
+
+/* ---------------------------------------------------------------------------
+   Multiple Schedules Management
+   --------------------------------------------------------------------------- */
+function loadUserSchedules(userId) {
+  var listContainer = document.getElementById('assigned-schedules-list');
+  listContainer.innerHTML = '<div class="text-muted" style="font-size: 0.875rem;">Loading schedules...</div>';
+
+  fetch('/users/' + userId + '/schedules', {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json'
+    }
+  })
+  .then(function(response) {
+    if (!response.ok) throw new Error('Failed to load schedules');
+    return response.json();
+  })
+  .then(function(data) {
+    displayUserSchedules(data.schedules || []);
+  })
+  .catch(function(error) {
+    console.error('Error loading schedules:', error);
+    listContainer.innerHTML = '<div class="text-danger" style="font-size: 0.875rem;">Failed to load schedules</div>';
+  });
+}
+
+function displayUserSchedules(schedules) {
+  var listContainer = document.getElementById('assigned-schedules-list');
+  
+  if (!schedules || schedules.length === 0) {
+    listContainer.innerHTML = '<div class="text-muted" style="font-size: 0.875rem;">No schedules assigned. Use the dropdown below to add schedules.</div>';
+    return;
+  }
+
+  var html = '';
+  schedules.forEach(function(sched) {
+    var deptText = sched.department ? ' (' + sched.department + ')' : '';
+    html += '<div style="display: flex; justify-content: space-between; align-items: center; padding: 0.25rem 0; border-bottom: 1px solid #dee2e6;">';
+    html += '<span style="font-size: 0.9rem;"><strong>' + escapeHtml(sched.name) + '</strong>' + escapeHtml(deptText) + '</span>';
+    html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="removeScheduleFromUser(' + sched.id + ', \'' + escapeHtml(sched.name) + '\')" style="padding: 0.1rem 0.4rem; font-size: 0.75rem;">Remove</button>';
+    html += '</div>';
+  });
+  
+  listContainer.innerHTML = html;
+}
+
+function addScheduleToUser() {
+  if (!currentEditUserId) {
+    alert('No user selected');
+    return;
+  }
+
+  var scheduleSelect = document.getElementById('schedule-to-add');
+  var scheduleId = scheduleSelect.value;
+  
+  if (!scheduleId) {
+    alert('Please select a schedule to add');
+    return;
+  }
+
+  var scheduleName = scheduleSelect.options[scheduleSelect.selectedIndex].text;
+
+  fetch('/users/' + currentEditUserId + '/schedules/add', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': '{{ csrf_token() }}'
+    },
+    body: JSON.stringify({ schedule_id: scheduleId })
+  })
+  .then(function(response) {
+    if (!response.ok) throw new Error('Failed to add schedule');
+    return response.json();
+  })
+  .then(function(data) {
+    if (data.success) {
+      scheduleSelect.value = ''; // Reset dropdown
+      loadUserSchedules(currentEditUserId); // Reload list
+      showToast('Schedule "' + scheduleName + '" added successfully', 'success');
+    } else {
+      alert('Error: ' + (data.error || 'Failed to add schedule'));
+    }
+  })
+  .catch(function(error) {
+    console.error('Error adding schedule:', error);
+    alert('Failed to add schedule. Please try again.');
+  });
+}
+
+function removeScheduleFromUser(scheduleId, scheduleName) {
+  if (!currentEditUserId) {
+    alert('No user selected');
+    return;
+  }
+
+  if (!confirm('Remove schedule "' + scheduleName + '" from this user?')) {
+    return;
+  }
+
+  fetch('/users/' + currentEditUserId + '/schedules/remove', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': '{{ csrf_token() }}'
+    },
+    body: JSON.stringify({ schedule_id: scheduleId })
+  })
+  .then(function(response) {
+    if (!response.ok) throw new Error('Failed to remove schedule');
+    return response.json();
+  })
+  .then(function(data) {
+    if (data.success) {
+      loadUserSchedules(currentEditUserId); // Reload list
+      showToast('Schedule "' + scheduleName + '" removed successfully', 'success');
+    } else {
+      alert('Error: ' + (data.error || 'Failed to remove schedule'));
+    }
+  })
+  .catch(function(error) {
+    console.error('Error removing schedule:', error);
+    alert('Failed to remove schedule. Please try again.');
+  });
+}
+
+function escapeHtml(text) {
+  var map = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  };
+  return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+}
+
+function showToast(message, type) {
+  // Simple toast notification (can be enhanced with CSS)
+  var toast = document.createElement('div');
+  toast.style.cssText = 'position: fixed; top: 20px; right: 20px; padding: 1rem; background: ' + 
+    (type === 'success' ? '#28a745' : '#dc3545') + 
+    '; color: white; border-radius: 4px; z-index: 9999; box-shadow: 0 2px 8px rgba(0,0,0,0.2);';
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  
+  setTimeout(function() {
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.3s';
+    setTimeout(function() {
+      document.body.removeChild(toast);
+    }, 300);
+  }, 3000);
 }
 
 function closeEditModal() {
