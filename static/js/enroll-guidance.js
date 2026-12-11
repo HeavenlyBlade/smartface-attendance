@@ -15,11 +15,7 @@
   var DETECTION_INTERVAL_MS = 150;  // Face detection every 150ms (~6-7fps)
   var OVAL_WIDTH_RATIO = 0.4;       // Oval width as ratio of canvas width (narrower for portrait)
   var OVAL_HEIGHT_RATIO = 0.6;      // Oval height as ratio of canvas height (taller than width)
-  var POSITION_THRESHOLD = 30;      // Pixels from center to trigger left/right instruction
-  var SIZE_MIN_RATIO = 0.4;         // Face < 40% of oval = "Get closer"
-  var SIZE_MAX_RATIO = 0.9;         // Face > 90% of oval = "Move back"
-  var SIZE_IDEAL_MIN = 0.5;         // Ideal range 50-80%
-  var SIZE_IDEAL_MAX = 0.8;
+  var SIZE_MIN_RATIO = 0.3;         // Face < 30% of oval = "Get closer" (lowered for less nagging)
 
   /* -----------------------------------------------------------------------
      DOM references
@@ -100,75 +96,84 @@
   }
 
   /* -----------------------------------------------------------------------
-     Compute positioning instruction
+     Get current sample count from thumbnail strip
+  ----------------------------------------------------------------------- */
+  function getSampleCount() {
+    var thumbnailStrip = document.getElementById('thumbnail-strip');
+    if (!thumbnailStrip) return 0;
+    return thumbnailStrip.querySelectorAll('.thumb-wrapper').length;
+  }
+
+  /* -----------------------------------------------------------------------
+     Compute positioning instruction (angle-based, tied to sample count)
   ----------------------------------------------------------------------- */
   function computeInstruction(faceBox) {
-    if (!faceBox) return null;
+    // Get current sample count
+    var sampleCount = getSampleCount();
 
-    var centerX = canvas.width / 2;
-    var centerY = canvas.height / 2;
+    // No face detected
+    if (!faceBox) {
+      return {
+        text: 'Position your face in the oval',
+        color: '#60a5fa'  // Blue
+      };
+    }
+
+    // Calculate face size relative to oval
     var ovalRadiusX = (canvas.width * OVAL_WIDTH_RATIO) / 2;
     var ovalRadiusY = (canvas.height * OVAL_HEIGHT_RATIO) / 2;
-
-    // Face center (accounting for mirrored video)
-    // Note: video is mirrored with scaleX(-1), but detection coords are in original space
-    // We need to mirror the x-coordinate
     var faceWidth = faceBox.width;
     var faceHeight = faceBox.height;
-    var faceCenterX = canvas.width - (faceBox.x + faceWidth / 2);  // Mirror x
-    var faceCenterY = faceBox.y + faceHeight / 2;
-
-    // Distance from center
-    var deltaX = faceCenterX - centerX;
-    var deltaY = faceCenterY - centerY;
-
-    // Face size relative to oval
     var faceArea = faceWidth * faceHeight;
     var ovalArea = Math.PI * ovalRadiusX * ovalRadiusY;
     var sizeRatio = Math.sqrt(faceArea / ovalArea);
 
-    // Priority 1: Size instructions
+    // If face is VERY far (< 30% of oval), tell user to get closer
     if (sizeRatio < SIZE_MIN_RATIO) {
       return {
         text: 'Get closer',
         color: '#fbbf24'  // Amber
       };
     }
-    if (sizeRatio > SIZE_MAX_RATIO) {
-      return {
-        text: 'Move back a bit',
-        color: '#fbbf24'  // Amber
-      };
-    }
 
-    // Priority 2: Horizontal positioning
-    // Note: Because video is mirrored, positive deltaX means face is on viewer's right
-    // So "Look slightly left" means move face to viewer's left (negative deltaX direction)
-    if (deltaX > POSITION_THRESHOLD) {
-      return {
-        text: 'Look slightly left',
-        color: '#60a5fa'  // Blue
-      };
+    // Angle-based instructions tied to sample count
+    switch (sampleCount) {
+      case 0:
+        return {
+          text: 'Ready - capture first sample',
+          color: '#4ade80'  // Green
+        };
+      case 1:
+        return {
+          text: 'Look to your right',
+          color: '#60a5fa'  // Blue
+        };
+      case 2:
+        return {
+          text: 'Look to your left',
+          color: '#60a5fa'  // Blue
+        };
+      case 3:
+        return {
+          text: 'Additional sample (optional)',
+          color: '#a78bfa'  // Purple
+        };
+      case 4:
+        return {
+          text: 'One more if you want',
+          color: '#a78bfa'  // Purple
+        };
+      case 5:
+        return {
+          text: 'All samples captured! Click Next Step',
+          color: '#4ade80'  // Green
+        };
+      default:
+        return {
+          text: 'Ready to capture',
+          color: '#4ade80'  // Green
+        };
     }
-    if (deltaX < -POSITION_THRESHOLD) {
-      return {
-        text: 'Look slightly right',
-        color: '#60a5fa'  // Blue
-      };
-    }
-
-    // Priority 3: Perfect positioning
-    if (sizeRatio >= SIZE_IDEAL_MIN && sizeRatio <= SIZE_IDEAL_MAX) {
-      return {
-        text: 'Perfect - hold still',
-        color: '#4ade80'  // Green
-      };
-    }
-
-    return {
-      text: 'Almost there',
-      color: '#60a5fa'  // Blue
-    };
   }
 
   /* -----------------------------------------------------------------------
