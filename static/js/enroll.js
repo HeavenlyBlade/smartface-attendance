@@ -685,4 +685,69 @@
 
   // Start the webcam stream
   startCamera();
+
+  /* -----------------------------------------------------------------------
+     Exit guard -- warn when leaving the page while on Step 2
+  ----------------------------------------------------------------------- */
+  var onStep2 = false;
+  var pendingNavUrl = null;
+
+  // Track which step is active
+  var _origGoToStep2 = goToStep2;
+  goToStep2 = function() { onStep2 = true;  _origGoToStep2(); };
+  var _origGoToStep1 = goToStep1;
+  goToStep1 = function() { onStep2 = false; _origGoToStep1(); };
+
+  // Browser close / refresh / address bar navigation
+  window.addEventListener('beforeunload', function(e) {
+    if (!onStep2) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  // Intercept navbar and all internal link clicks when on Step 2
+  document.addEventListener('click', function(e) {
+    if (!onStep2) return;
+    var link = e.target.closest('a[href]');
+    if (!link) return;
+    var href = link.getAttribute('href');
+    if (!href || href === '#' || href.startsWith('javascript')) return;
+    // Allow the "Schedule Maker" link (opens new tab)
+    if (link.target === '_blank') return;
+    e.preventDefault();
+    pendingNavUrl = link.href;
+    showExitConfirm();
+  }, true);
+
+  function showExitConfirm() {
+    var modal = document.getElementById('enroll-exit-modal');
+    if (modal) modal.style.display = 'flex';
+  }
+
+  function hideExitConfirm() {
+    var modal = document.getElementById('enroll-exit-modal');
+    if (modal) modal.style.display = 'none';
+    pendingNavUrl = null;
+  }
+
+  // Wire up the confirm modal buttons (added to enroll.html)
+  var exitConfirmBtn = document.getElementById('enroll-exit-confirm');
+  var exitCancelBtn  = document.getElementById('enroll-exit-cancel');
+
+  if (exitConfirmBtn) {
+    exitConfirmBtn.addEventListener('click', function() {
+      onStep2 = false;
+      hideExitConfirm();
+      if (pendingNavUrl) {
+        window.location.href = pendingNavUrl;
+      }
+    });
+  }
+
+  if (exitCancelBtn) {
+    exitCancelBtn.addEventListener('click', function() {
+      hideExitConfirm();
+    });
+  }
+
 })();
