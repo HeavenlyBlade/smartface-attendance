@@ -148,7 +148,26 @@ def deserialize_encoding(blob: bytes):
 # ---------------------------------------------------------------------------
 
 def load_known_faces() -> None:
+    """
+    Load face encodings from database into in-memory cache.
+    Uses Flask-Caching to avoid redundant database queries.
+    """
     global known_encodings, known_user_ids
+    
+    # Try to get from Flask-Caching first
+    try:
+        from flask import current_app
+        if hasattr(current_app, 'cache'):
+            cached = current_app.cache.get('known_face_encodings')
+            if cached:
+                known_encodings[:] = cached['encodings']
+                known_user_ids[:] = cached['user_ids']
+                logger.info("load_known_faces: %d encoding(s) loaded from cache.", len(known_encodings))
+                return
+    except Exception:
+        pass  # Flask context not available or cache not initialized yet
+    
+    # Cache miss — load from database
     try:
         from models.db import execute_query
         rows = execute_query(
@@ -177,14 +196,41 @@ def load_known_faces() -> None:
             uid_tmp.append(int(row["user_id"]))
         except Exception as exc:
             logger.warning("load_known_faces: skipping uid=%s: %s", row.get("user_id"), exc)
+    
     with _cache_lock:
         known_encodings[:] = enc_tmp
         known_user_ids[:]  = uid_tmp
-    logger.info("load_known_faces: %d encoding(s) loaded.", len(known_encodings))
+    
+    # Store in Flask-Caching
+    try:
+        from flask import current_app
+        if hasattr(current_app, 'cache'):
+            current_app.cache.set('known_face_encodings', {
+                'encodings': enc_tmp,
+                'user_ids': uid_tmp
+            })
+    except Exception:
+        pass  # Flask context not available
+    
+    logger.info("load_known_faces: %d encoding(s) loaded from database.", len(known_encodings))
 
 
 def reload_known_faces() -> None:
+    """
+    Reload face encodings from database and invalidate Flask-Caching cache.
+    Called after enrollment to ensure new faces are immediately recognized.
+    """
     global known_encodings, known_user_ids
+    
+    # Invalidate Flask-Caching cache first
+    try:
+        from flask import current_app
+        if hasattr(current_app, 'cache'):
+            current_app.cache.delete('known_face_encodings')
+            logger.info("reload_known_faces: Flask-Caching cache invalidated")
+    except Exception:
+        pass  # Flask context not available
+    
     try:
         from models.db import execute_query
         rows = execute_query(
@@ -213,10 +259,23 @@ def reload_known_faces() -> None:
             uid_tmp.append(int(row["user_id"]))
         except Exception as exc:
             logger.warning("reload_known_faces: skipping uid=%s: %s", row.get("user_id"), exc)
+    
     with _cache_lock:
         known_encodings[:] = enc_tmp
         known_user_ids[:]  = uid_tmp
-    logger.info("reload_known_faces: %d encoding(s) loaded.", len(known_encodings))
+    
+    # Update Flask-Caching cache
+    try:
+        from flask import current_app
+        if hasattr(current_app, 'cache'):
+            current_app.cache.set('known_face_encodings', {
+                'encodings': enc_tmp,
+                'user_ids': uid_tmp
+            })
+    except Exception:
+        pass  # Flask context not available
+    
+    logger.info("reload_known_faces: %d encoding(s) loaded from database.", len(known_encodings))
 
 
 # ---------------------------------------------------------------------------

@@ -28,6 +28,10 @@ from datetime import timedelta
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, redirect, url_for
+from flask_caching import Cache
+from flask_socketio import SocketIO
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 # Load .env from the project root before importing config so that os.getenv
 # calls inside config.py resolve to the correct values.
@@ -85,6 +89,54 @@ def create_app() -> Flask:
     # SESSION_PERMANENT=True makes Flask honour PERMANENT_SESSION_LIFETIME.
     app.config["SESSION_PERMANENT"] = True
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
+
+    # ------------------------------------------------------------------ #
+    # Flask-Caching: in-memory cache for face encodings                   #
+    # ------------------------------------------------------------------ #
+
+    cache = Cache(app, config={
+        'CACHE_TYPE': getattr(config, 'CACHE_TYPE', 'SimpleCache'),
+        'CACHE_DEFAULT_TIMEOUT': getattr(config, 'CACHE_DEFAULT_TIMEOUT', 300),
+    })
+    app.cache = cache
+    logger.info("Flask-Caching initialized (type=%s, ttl=%ds)", 
+                app.config.get('CACHE_TYPE', 'SimpleCache'), 
+                app.config.get('CACHE_DEFAULT_TIMEOUT', 300))
+
+    # ------------------------------------------------------------------ #
+    # Flask-SocketIO: real-time dashboard updates via WebSocket           #
+    # ------------------------------------------------------------------ #
+
+    socketio = SocketIO(
+        app,
+        cors_allowed_origins=getattr(config, 'SOCKETIO_CORS_ORIGINS', '*'),
+        async_mode='threading',
+        logger=False,
+        engineio_logger=False,
+    )
+    app.socketio = socketio
+    logger.info("Flask-SocketIO initialized (async_mode=threading)")
+
+    # ------------------------------------------------------------------ #
+    # Flask-Limiter: rate limiting for security                            #
+    # ------------------------------------------------------------------ #
+
+    limiter = Limiter(
+        app=app,
+        key_func=get_remote_address,
+        default_limits=getattr(config, 'RATELIMIT_DEFAULTS', ["200 per day", "50 per hour"]),
+        storage_uri=getattr(config, 'RATELIMIT_STORAGE_URI', "memory://"),
+    )
+    app.limiter = limiter
+    logger.info("Flask-Limiter initialized (storage=memory)")
+
+    @app.errorhandler(429)
+    def ratelimit_handler(exc):
+        """Return JSON for API routes, HTML for page routes when rate limit is exceeded."""
+        from flask import request as _req
+        if _req.path.startswith("/api/") or "application/json" in _req.accept_mimetypes.best:
+            return jsonify({"error": "Rate limit exceeded. Please try again later."}), 429
+        return render_template("errors/429.html"), 429
 
 
 
@@ -205,15 +257,15 @@ def create_app() -> Flask:
 app = create_app()
 
 if __name__ == "__main__":
-    # LAN HTTPS — uncomment when accessing the kiosk from another device on the
-    # network (requires `pip install pyopenssl`).  getUserMedia requires either
-    # localhost or HTTPS, so this is necessary for non-localhost access.
-    # app.run(host='0.0.0.0', port=5000, ssl_context='adhoc')  # LAN HTTPS
-
-    # use_reloader=False was previously required because Flask's reloader spawns
-    # a child process that does not inherit the in-memory encoding cache, causing
-    # every face to fall back to "Unknown". Waitress does not use a reloader, so
-    # the problem does not arise — and Waitress is multi-threaded, so opening the
-    # kiosk no longer blocks other browser tabs during recognition.
-    from waitress import serve
-    serve(app, host="0.0.0.0", port=5000, threads=8)
+    # Flask-SocketIO replaces Waitress for development server.
+    # SocketIO handles WebSocket connections for real-time dashboard updates.
+    # use_reloader=False prevents the double-startup issue that would clear the
+    # in-memory encoding cache in the child process.
+    app.socketio.run(
+        app,
+        host="0.0.0.0",
+        port=5000,
+        debug=False,
+        use_reloader=False,
+        allow_unsafe_werkzeug=True,  # Required for Flask 3.1+ with SocketIO
+    )

@@ -83,3 +83,26 @@ else:
 # ---------------------------------------------------------------------------
 
 BRIGHTNESS_THRESHOLD: int = int(os.getenv("BRIGHTNESS_THRESHOLD", 50))
+
+# ---------------------------------------------------------------------------
+# Flask-Caching configuration
+# ---------------------------------------------------------------------------
+
+CACHE_TYPE: str = os.getenv("CACHE_TYPE", "SimpleCache")
+CACHE_DEFAULT_TIMEOUT: int = int(os.getenv("CACHE_DEFAULT_TIMEOUT", 300))
+
+# ---------------------------------------------------------------------------
+# Flask-SocketIO configuration
+# ---------------------------------------------------------------------------
+
+SOCKETIO_CORS_ORIGINS: str = os.getenv("SOCKETIO_CORS_ORIGINS", "*")
+
+# ---------------------------------------------------------------------------
+# Flask-Limiter configuration
+# ---------------------------------------------------------------------------
+
+RATELIMIT_STORAGE_URI: str = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
+RATELIMIT_DEFAULTS: list = [
+    os.getenv("RATELIMIT_DEFAULT_DAY", "200 per day"),
+    os.getenv("RATELIMIT_DEFAULT_HOUR", "50 per hour"),
+]

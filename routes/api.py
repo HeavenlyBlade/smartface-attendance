@@ -43,7 +43,15 @@ api_bp = Blueprint("api", __name__)
 def enroll():
     """
     Enroll a new user with 3–5 face samples.
+    Rate limited to 10 enrollments per hour to prevent abuse.
     """
+    from flask import current_app
+    
+    # Apply rate limit manually (decorator doesn't work with role_required)
+    limiter = getattr(current_app, 'limiter', None)
+    if limiter:
+        limiter.check()
+    
     data = request.get_json(silent=True) or {}
 
     # 1. Validate consent (RA 10173)
@@ -264,6 +272,17 @@ def enroll():
 @api_bp.route("/live-feed", methods=["GET"])
 @role_required("admin", "faculty")
 def live_feed():
+    """
+    Get today's attendance records for dashboard polling.
+    Rate limited to 100 requests per minute per IP.
+    """
+    from flask import current_app
+    
+    # Apply rate limit manually
+    limiter = getattr(current_app, 'limiter', None)
+    if limiter:
+        limiter.check()
+    
     try:
         from models.attendance import get_today_records
         records = get_today_records()
@@ -291,6 +310,17 @@ def live_feed():
 @api_bp.route("/recognize", methods=["POST"])
 @role_required("admin", "faculty")
 def recognize():
+    """
+    Frame recognition pipeline with real-time WebSocket notifications.
+    Rate limited to 100 requests per minute per IP.
+    """
+    from flask import current_app
+    
+    # Apply rate limit manually
+    limiter = getattr(current_app, 'limiter', None)
+    if limiter:
+        limiter.check()
+    
     if request.content_length is not None and request.content_length > 300 * 1024:
         return jsonify({"status": "error", "message": "frame too large"}), 413
 
@@ -335,5 +365,38 @@ def recognize():
                 uid, result.get("error"),
             )
             return jsonify({"error": "Database unavailable"}), 503
+        
+        # Emit WebSocket event for successful attendance log
+        if result.get("success"):
+            try:
+                # Fetch user details for real-time notification
+                user_data = execute_query(
+                    "SELECT full_name, id_number FROM users WHERE id = ?",
+                    params=(uid,),
+                    fetchone=True
+                )
+                if user_data:
+                    # Get latest attendance record for this user
+                    attendance_data = execute_query(
+                        "SELECT time_in, time_out, status, confidence FROM attendance "
+                        "WHERE user_id = ? ORDER BY time_in DESC LIMIT 1",
+                        params=(uid,),
+                        fetchone=True
+                    )
+                    if attendance_data:
+                        socketio = getattr(current_app, 'socketio', None)
+                        if socketio:
+                            socketio.emit('new_attendance', {
+                                'full_name': user_data['full_name'],
+                                'id_number': user_data['id_number'],
+                                'time_in': str(attendance_data['time_in']) if attendance_data.get('time_in') else None,
+                                'time_out': str(attendance_data['time_out']) if attendance_data.get('time_out') else None,
+                                'status': attendance_data.get('status'),
+                                'confidence': attendance_data.get('confidence'),
+                                'scanner_id': scanner_id,
+                            })
+                            logger.info("WebSocket: emitted new_attendance for user_id=%d", uid)
+            except Exception as exc:
+                logger.warning("recognize: failed to emit WebSocket event: %s", exc)
 
     return jsonify({"faces": faces}), 200

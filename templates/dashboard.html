@@ -252,10 +252,125 @@
 {% endblock %}
 
 {% block scripts %}
+<!-- Socket.IO Client Library -->
+<script src="https://cdn.socket.io/4.5.4/socket.io.min.js" integrity="sha384-/KNQL8Nu5gCHLqwqfQjA689Hhoqgi2S84SNUxC3roTe4EhJ9AfLkp8QiQcU8AMzI" crossorigin="anonymous"></script>
 <!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 <script>
+// WebSocket connection for real-time attendance updates
+(function() {
+  'use strict';
+  var socket = io({
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionAttempts: 5
+  });
+
+  var tableBody   = document.getElementById('attendance-table-body');
+  var errorBanner = document.getElementById('live-feed-error');
+  var updatedText = document.getElementById('updated-text');
+
+  function initial(name) {
+    return (name && name.length > 0) ? name[0].toUpperCase() : '?';
+  }
+
+  function esc(str) {
+    if (str == null) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function statusBadge(status) {
+    var map = {
+      present: ['status-present', '&#9679; Present'],
+      late:    ['status-late',    '&#9680; Late'],
+      absent:  ['status-absent',  '&#9675; Absent'],
+      manual:  ['status-manual',  '&#9998; Manual'],
+    };
+    var pair = map[status] || ['', esc(status) || '&mdash;'];
+    return '<span class="status-badge ' + pair[0] + '">' + pair[1] + '</span>';
+  }
+
+  function confBar(conf) {
+    if (conf == null) return '&mdash;';
+    var pct = Math.min(100, Math.max(0, parseFloat(conf)));
+    var cls = pct >= 90 ? 'conf-high' : pct >= 70 ? 'conf-mid' : 'conf-low';
+    var txtCls = pct >= 90 ? 'conf-text-high' : pct >= 70 ? 'conf-text-mid' : 'conf-text-low';
+    return '<div class="conf-bar-wrap">'
+      + '<div class="conf-bar"><div class="' + cls + '" style="width:' + pct + '%;height:5px;border-radius:3px;"></div></div>'
+      + '<span class="' + txtCls + '">' + pct.toFixed(1) + '%</span>'
+      + '</div>';
+  }
+
+  function renderRows(faces) {
+    if (!faces || faces.length === 0) {
+      return '<tr><td colspan="6"><div class="empty-state">'
+        + '<i data-lucide="inbox" style="width:40px;height:40px;margin:0 auto 1rem;opacity:0.3;display:block"></i>'
+        + '<h3 style="font-size:1.1rem;font-weight:600;color:#374151;margin-bottom:0.4rem;">No attendance records yet today</h3>'
+        + '<p>Records appear as faces are recognized at the kiosk.</p>'
+        + '</div></td></tr>';
+    }
+    return faces.map(function(r) {
+      var name = esc(r.full_name || 'Unknown');
+      var init = initial(r.full_name);
+      return '<tr>'
+        + '<td><div class="name-cell">'
+        +   '<div class="name-avatar">' + init + '</div>'
+        +   '<div><div class="name-text">' + name + '</div>'
+        +   '<div class="name-sub">' + esc(r.id_number) + '</div></div>'
+        + '</div></td>'
+        + '<td style="display:none">' + esc(r.id_number) + '</td>'
+        + '<td>' + (esc(r.time_in)  || '&mdash;') + '</td>'
+        + '<td>' + (esc(r.time_out) || '&mdash;') + '</td>'
+        + '<td>' + statusBadge(r.status) + '</td>'
+        + '<td>' + confBar(r.confidence) + '</td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  function fetchLiveFeed() {
+    fetch('/api/live-feed')
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        var rows = data.faces || data.records || [];
+        tableBody.innerHTML = renderRows(rows);
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        if (errorBanner) errorBanner.style.display = 'none';
+        if (updatedText) updatedText.textContent = 'Updated ' + new Date().toLocaleTimeString();
+      })
+      .catch(function(err) {
+        console.error('Live feed fetch error:', err);
+        if (errorBanner) errorBanner.style.display = '';
+      });
+  }
+
+  // Initial load
+  fetchLiveFeed();
+
+  // WebSocket: listen for new attendance events
+  socket.on('new_attendance', function(data) {
+    console.log('WebSocket: new_attendance received', data);
+    // Refresh the entire table to ensure correct ordering
+    fetchLiveFeed();
+  });
+
+  socket.on('connect', function() {
+    console.log('WebSocket: connected');
+    if (errorBanner) errorBanner.style.display = 'none';
+  });
+
+  socket.on('disconnect', function() {
+    console.log('WebSocket: disconnected');
+    if (errorBanner) errorBanner.style.display = '';
+  });
+
+  socket.on('connect_error', function(err) {
+    console.error('WebSocket: connection error', err);
+    if (errorBanner) errorBanner.style.display = '';
+  });
+})();
+
 // 7-day trend chart
 var trendCtx = document.getElementById('trend-chart');
 if (trendCtx) {
