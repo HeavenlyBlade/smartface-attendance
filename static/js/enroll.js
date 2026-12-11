@@ -451,6 +451,7 @@
     // ---- Submit ----
     submitBtn.disabled = true;
     submitBtn.textContent = 'Enrolling...';
+    showLoading('Enrolling user... this may take a few seconds.');
 
     fetch(API_URL, {
       method:  'POST',
@@ -471,6 +472,7 @@
       })
       .catch(function (err) {
         // Network / parse error
+        hideLoading();
         showToast('Network error: ' + (err.message || 'Could not reach server.'), 'error');
         resetSubmitButton();
       });
@@ -482,6 +484,7 @@
    */
   function handleEnrollSuccess(data) {
     var name = data.full_name || 'User';
+    hideLoading();
     showToast(name + ' enrolled successfully!', 'success');
 
     // Reset form, samples, and return to Step 1 for the next enrollment
@@ -500,7 +503,7 @@
    */
   function handleEnrollError(data, status) {
     var message = (data && data.error) ? data.error : 'Enrollment failed (HTTP ' + status + ').';
-
+    hideLoading();
     // Surface field-level errors if the API provides them
     if (data && data.field) {
       showFieldError(data.field, message);

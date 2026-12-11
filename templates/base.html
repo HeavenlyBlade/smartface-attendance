@@ -531,6 +531,56 @@
     });
   }
 </script>
+<!-- Global loading modal -->
+<div id="loading-modal" role="status" aria-live="polite" aria-label="Loading" style="
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0,0,0,0.55);
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 1rem;
+">
+  <div style="
+    background: #fff;
+    border-radius: 16px;
+    padding: 2rem 2.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+    min-width: 220px;
+    text-align: center;
+  ">
+    <div id="loading-spinner" style="
+      width: 44px;
+      height: 44px;
+      border: 4px solid #e2e8f0;
+      border-top-color: var(--color-green, #22c55e);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    "></div>
+    <p id="loading-message" style="margin:0; font-size:0.95rem; font-weight:600; color:#1e293b;">Processing...</p>
+  </div>
+</div>
+<style>
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<script>
+function showLoading(message) {
+  var modal = document.getElementById('loading-modal');
+  var msg = document.getElementById('loading-message');
+  if (msg) msg.textContent = message || 'Processing...';
+  if (modal) { modal.style.display = 'flex'; }
+}
+function hideLoading() {
+  var modal = document.getElementById('loading-modal');
+  if (modal) { modal.style.display = 'none'; }
+}
+</script>
 </body>
 </html>
 

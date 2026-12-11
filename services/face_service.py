@@ -240,7 +240,7 @@ def encode_samples(image_list: list) -> list:
                 f"-- move closer to the camera"
             )
 
-        encs = face_recognition.face_encodings(rgb, known_face_locations=locs, num_jitters=5)
+        encs = face_recognition.face_encodings(rgb, known_face_locations=locs, num_jitters=2)
         if not encs:
             raise ValueError(f"Sample {idx}: could not compute face encoding")
         results.append(encs[0])
