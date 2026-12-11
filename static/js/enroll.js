@@ -615,6 +615,8 @@
     if (step2) step2.style.display = 'none';
     if (stepInd1) stepInd1.classList.add('active');
     if (stepInd2) stepInd2.classList.remove('active');
+    // Restart camera when returning to Step 1
+    if (!activeStream) startCamera();
   }
 
   function goToStep2() {
@@ -622,6 +624,12 @@
     if (step2) step2.style.display = '';
     if (stepInd1) stepInd1.classList.remove('active');
     if (stepInd2) stepInd2.classList.add('active');
+    // Stop camera to free CPU for encoding
+    if (activeStream) {
+      activeStream.getTracks().forEach(function (t) { t.stop(); });
+      activeStream = null;
+      if (video) video.srcObject = null;
+    }
     if (step2Preview) {
       while (step2Preview.firstChild) {
         step2Preview.removeChild(step2Preview.firstChild);
