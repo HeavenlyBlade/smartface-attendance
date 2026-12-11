@@ -13,8 +13,8 @@
      Configuration
   ----------------------------------------------------------------------- */
   var DETECTION_INTERVAL_MS = 150;  // Face detection every 150ms (~6-7fps)
-  var OVAL_WIDTH_RATIO = 0.6;       // Oval width as ratio of canvas width
-  var OVAL_HEIGHT_RATIO = 0.7;      // Oval height as ratio of canvas height
+  var OVAL_WIDTH_RATIO = 0.4;       // Oval width as ratio of canvas width (narrower for portrait)
+  var OVAL_HEIGHT_RATIO = 0.6;      // Oval height as ratio of canvas height (taller than width)
   var POSITION_THRESHOLD = 30;      // Pixels from center to trigger left/right instruction
   var SIZE_MIN_RATIO = 0.4;         // Face < 40% of oval = "Get closer"
   var SIZE_MAX_RATIO = 0.9;         // Face > 90% of oval = "Move back"
@@ -243,9 +243,15 @@
       return;
     }
 
+    console.log('Detection attempt:', {
+      modelsLoaded: modelsLoaded,
+      videoReady: video.readyState >= 2,
+      videoSize: video.videoWidth + 'x' + video.videoHeight
+    });
+
     var options = new faceapi.TinyFaceDetectorOptions({
       inputSize: 224,       // Smaller = faster, 224 is good balance
-      scoreThreshold: 0.5   // Confidence threshold
+      scoreThreshold: 0.3   // Lowered from 0.5 for better sensitivity
     });
 
     faceapi.detectSingleFace(video, options)
