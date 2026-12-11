@@ -266,6 +266,15 @@
                   &ldquo;{{ r.late_remarks }}&rdquo;
                 </div>
                 {% endif %}
+                {% if r.excuse_slip_path %}
+                <div style="margin-top:0.4rem;">
+                  <a href="{{ url_for('static', filename=r.excuse_slip_path.replace('uploads/', '')) }}" 
+                     target="_blank" class="btn btn-sm btn-outline-primary" 
+                     style="font-size:0.75rem; padding:0.25rem 0.5rem;">
+                    📎 View Excuse Slip
+                  </a>
+                </div>
+                {% endif %}
               </td>
               <td>
                 {% if r.is_excused %}
@@ -331,7 +340,7 @@
       <button type="button" onclick="closeReasonModal()" style="background:none; border:none; font-size:1.5rem; cursor:pointer;">&times;</button>
     </div>
 
-    <form id="reasonForm" method="POST">
+    <form id="reasonForm" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
 
       <div style="background:#f8fafc; border-radius:6px; padding:0.75rem; margin-bottom:1rem; font-size:0.85rem;">
@@ -358,6 +367,17 @@
       <div class="form-group" style="margin-bottom:1rem;">
         <label for="m_remarks" style="font-weight:600; font-size:0.85rem;">Remarks / Supporting Explanation</label>
         <textarea id="m_remarks" name="remarks" class="form-control" rows="3" placeholder="e.g. Traffic due to road construction on Maharlika Highway, parent excuse slip presented, etc."></textarea>
+      </div>
+
+      <div class="form-group" style="margin-bottom:1rem;">
+        <label for="m_excuse_slip" style="font-weight:600; font-size:0.85rem;">
+          Upload Excuse Slip Photo (Optional)
+        </label>
+        <input type="file" id="m_excuse_slip" name="excuse_slip" 
+               class="form-control" accept="image/*,.pdf" />
+        <small style="color:#64748b; font-size:0.75rem;">
+          Max 5 MB. Formats: JPG, PNG, PDF
+        </small>
       </div>
 
       <div class="form-group" style="margin-bottom:1.5rem;">

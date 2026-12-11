@@ -148,6 +148,7 @@ def get_lateness_records(filters: dict) -> dict:
     data_sql = (
         "SELECT a.id AS attendance_id, a.user_id, a.date, a.time_in, a.time_out, "
         "       a.late_minutes, a.late_reason, a.late_remarks, a.scanner_id, a.is_excused, "
+        "       a.excuse_slip_path, "
         "       u.full_name, u.id_number, u.department, u.role, "
         "       s.name AS schedule_name, s.start_time AS scheduled_start, "
         "       s.grace_period_mins "
