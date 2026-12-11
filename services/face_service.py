@@ -323,6 +323,18 @@ def recognize_frame(image_b64: str) -> list:
     Recognize faces using InsightFace (primary) or dlib (fallback).
     Automatically handles mixed encodings (InsightFace 512-dim + dlib 128-dim).
     """
+    # Fetch encoding types once to avoid duplicate queries
+    enc_types = {}
+    try:
+        from models.db import execute_query
+        rows = execute_query(
+            "SELECT user_id, encoding_type FROM face_encodings WHERE encoding IS NOT NULL",
+            fetchall=True
+        )
+        enc_types = {row["user_id"]: row.get("encoding_type", "dlib") for row in (rows or [])}
+    except Exception as exc:
+        logger.warning("Could not fetch encoding types: %s", exc)
+    
     # Route to InsightFace if available and enabled
     if INSIGHTFACE_AVAILABLE and config.USE_INSIGHTFACE:
         # Build enrolled_embeddings dict from cache
@@ -330,23 +342,15 @@ def recognize_frame(image_b64: str) -> list:
             enc_snapshot = list(known_encodings)
             uid_snapshot = list(known_user_ids)
         
-        try:
-            from models.db import execute_query
-            # Get encoding types to properly route each user
-            rows = execute_query(
-                "SELECT user_id, encoding_type FROM face_encodings WHERE encoding IS NOT NULL",
-                fetchall=True
-            )
-            enc_types = {row["user_id"]: row.get("encoding_type", "dlib") for row in (rows or [])}
-        except Exception as exc:
-            logger.warning("Could not fetch encoding types: %s", exc)
-            enc_types = {}
-        
         enrolled_embeddings = {}
         for uid, enc in zip(uid_snapshot, enc_snapshot):
             enc_type = enc_types.get(uid, "dlib")
             # Only use InsightFace encodings for InsightFace recognition
             if enc_type == "insightface":
+                # Validate shape to prevent numpy crashes from corrupted encodings
+                if hasattr(enc, 'shape') and enc.shape != (512,):
+                    logger.warning(f"Skipping corrupted InsightFace encoding for user {uid}: expected shape (512,), got {enc.shape}")
+                    continue
                 full_name = _get_user_name(uid)
                 enrolled_embeddings[uid] = (enc, full_name)
         
@@ -414,18 +418,7 @@ def recognize_frame(image_b64: str) -> list:
         enc_snapshot = list(known_encodings)
         uid_snapshot = list(known_user_ids)
     
-    # Filter to only dlib encodings (128-dim)
-    try:
-        from models.db import execute_query
-        rows = execute_query(
-            "SELECT user_id, encoding_type FROM face_encodings WHERE encoding IS NOT NULL",
-            fetchall=True
-        )
-        enc_types = {row["user_id"]: row.get("encoding_type", "dlib") for row in (rows or [])}
-    except Exception as exc:
-        logger.warning("Could not fetch encoding types: %s", exc)
-        enc_types = {}
-    
+    # Filter to only dlib encodings (128-dim) - reuse enc_types from earlier
     # Filter to only dlib encodings for dlib recognition
     dlib_indices = [i for i, uid in enumerate(uid_snapshot) if enc_types.get(uid, "dlib") == "dlib"]
     enc_snapshot = [enc_snapshot[i] for i in dlib_indices]

@@ -29,7 +29,7 @@ TOLERANCE: float = float(os.getenv("TOLERANCE", 0.42))
 REQUIRE_LIVENESS: bool = os.getenv("REQUIRE_LIVENESS", "0").lower() in ("1", "true", "yes")
 
 # InsightFace configuration
-USE_INSIGHTFACE: bool = bool(os.getenv("USE_INSIGHTFACE", "1"))
+USE_INSIGHTFACE: bool = os.getenv("USE_INSIGHTFACE", "1").lower() in ("1", "true", "yes")
 INSIGHTFACE_THRESHOLD: float = float(os.getenv("INSIGHTFACE_THRESHOLD", "0.35"))
 
 # ---------------------------------------------------------------------------

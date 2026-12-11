@@ -157,18 +157,21 @@ def enroll():
 
         # Step B: INSERT face_encodings BLOBs
         try:
-            # Determine encoding type based on what backend was used
-            if hasattr(encode_samples, '__module__'):
-                # Check if InsightFace was used by looking at encoding dimensions
-                encoding_type = "insightface" if encodings and len(encodings[0]) == 512 else "dlib"
-            else:
-                encoding_type = "dlib"
+            # Determine encoding type based on encoding dimensions
+            encoding_type = "insightface" if encodings and len(encodings[0]) == 512 else "dlib"
             
-            # Serialize based on encoding type
+            # Serialize based on encoding type with graceful fallback
             from services.face_service import serialize_encoding
-            from services.face_service_insightface import serialize_insightface_encoding
+            try:
+                from services.face_service_insightface import serialize_insightface_encoding
+                insightface_serialize_available = True
+            except ImportError:
+                insightface_serialize_available = False
+                if encoding_type == "insightface":
+                    # Fallback if InsightFace not available
+                    encoding_type = "dlib"
             
-            if encoding_type == "insightface":
+            if encoding_type == "insightface" and insightface_serialize_available:
                 encoding_rows = [
                     (new_user_id, serialize_insightface_encoding(enc), idx + 1, encoding_type)
                     for idx, enc in enumerate(encodings)
