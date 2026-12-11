@@ -890,10 +890,20 @@
 
 {% block scripts %}
 <!--
+  face-api.js for real-time face detection and positioning guidance
+-->
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.min.js"></script>
+
+<!--
   enroll.js --webcam stream, frame capture, thumbnail injection, form
   submission handler.  Implemented in Task 2.5.
 -->
 <script src="{{ url_for('static', filename='js/enroll.js') }}"></script>
+
+<!--
+  enroll-guidance.js --real-time face positioning overlay with oval guide
+-->
+<script src="{{ url_for('static', filename='js/enroll-guidance.js') }}"></script>
 
 <script>
   /*
