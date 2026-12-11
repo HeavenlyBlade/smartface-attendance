@@ -45,13 +45,6 @@ def enroll():
     Enroll a new user with 3–5 face samples.
     Rate limited to 10 enrollments per hour to prevent abuse.
     """
-    from flask import current_app
-    
-    # Apply rate limit manually (decorator doesn't work with role_required)
-    limiter = getattr(current_app, 'limiter', None)
-    if limiter:
-        limiter.check()
-    
     data = request.get_json(silent=True) or {}
 
     # 1. Validate consent (RA 10173)
@@ -276,13 +269,6 @@ def live_feed():
     Get today's attendance records for dashboard polling.
     Rate limited to 100 requests per minute per IP.
     """
-    from flask import current_app
-    
-    # Apply rate limit manually
-    limiter = getattr(current_app, 'limiter', None)
-    if limiter:
-        limiter.check()
-    
     try:
         from models.attendance import get_today_records
         records = get_today_records()
@@ -314,13 +300,6 @@ def recognize():
     Frame recognition pipeline with real-time WebSocket notifications.
     Rate limited to 100 requests per minute per IP.
     """
-    from flask import current_app
-    
-    # Apply rate limit manually
-    limiter = getattr(current_app, 'limiter', None)
-    if limiter:
-        limiter.check()
-    
     if request.content_length is not None and request.content_length > 300 * 1024:
         return jsonify({"status": "error", "message": "frame too large"}), 413
 

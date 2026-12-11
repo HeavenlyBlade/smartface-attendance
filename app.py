@@ -161,6 +161,18 @@ def create_app() -> Flask:
     app.register_blueprint(api_bp, url_prefix="/api")
 
     # ------------------------------------------------------------------ #
+    # Apply rate limits to routes after blueprints are registered        #
+    # ------------------------------------------------------------------ #
+
+    # Rate limits for API endpoints
+    limiter.limit("10 per hour")(app.view_functions['api.enroll'])
+    limiter.limit("100 per minute")(app.view_functions['api.live_feed'])
+    limiter.limit("100 per minute")(app.view_functions['api.recognize'])
+    
+    # Rate limit for login endpoint (POST only)
+    limiter.limit("5 per minute", methods=["POST"])(app.view_functions['auth.login'])
+
+    # ------------------------------------------------------------------ #
     # CSRF protection via session token                                    #
     # ------------------------------------------------------------------ #
 

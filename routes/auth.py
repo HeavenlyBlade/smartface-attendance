@@ -50,18 +50,6 @@ def login():
     """
     User login with rate limiting (5 attempts per minute per IP).
     """
-    from flask import current_app
-    
-    # Apply rate limit for POST requests
-    if request.method == 'POST':
-        limiter = getattr(current_app, 'limiter', None)
-        if limiter:
-            try:
-                limiter.check()
-            except Exception:
-                flash('Too many login attempts. Please wait a minute and try again.', 'error')
-                return render_template('login.html', now=datetime.now()), 429
-    
     if session.get('user_id'):
         return _role_redirect(session.get('role'))
 
