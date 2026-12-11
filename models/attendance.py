@@ -148,7 +148,6 @@ def get_lateness_records(filters: dict) -> dict:
     data_sql = (
         "SELECT a.id AS attendance_id, a.user_id, a.date, a.time_in, a.time_out, "
         "       a.late_minutes, a.late_reason, a.late_remarks, a.scanner_id, a.is_excused, "
-        "       a.excuse_slip_path, "
         "       u.full_name, u.id_number, u.department, u.role, "
         "       s.name AS schedule_name, s.start_time AS scheduled_start, "
         "       s.grace_period_mins "
@@ -204,23 +203,14 @@ def update_late_details(
     remarks: str,
     is_excused: int,
     admin_id: int,
-    excuse_slip_path: str = None,
 ) -> bool:
     """Update lateness explanation and excuse status for an attendance record."""
-    if excuse_slip_path:
-        sql = (
-            "UPDATE attendance "
-            "SET late_reason = ?, late_remarks = ?, is_excused = ?, marked_by = ?, excuse_slip_path = ? "
-            "WHERE id = ?"
-        )
-        execute_query(sql, params=(reason.strip(), remarks.strip(), int(is_excused), admin_id, excuse_slip_path, attendance_id), commit=True)
-    else:
-        sql = (
-            "UPDATE attendance "
-            "SET late_reason = ?, late_remarks = ?, is_excused = ?, marked_by = ? "
-            "WHERE id = ?"
-        )
-        execute_query(sql, params=(reason.strip(), remarks.strip(), int(is_excused), admin_id, attendance_id), commit=True)
+    sql = (
+        "UPDATE attendance "
+        "SET late_reason = ?, late_remarks = ?, is_excused = ?, marked_by = ? "
+        "WHERE id = ?"
+    )
+    execute_query(sql, params=(reason.strip(), remarks.strip(), int(is_excused), admin_id, attendance_id), commit=True)
     logger.info("update_late_details: attendance_id=%d updated by admin_id=%d", attendance_id, admin_id)
     return True
 

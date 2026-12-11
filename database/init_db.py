@@ -100,8 +100,6 @@ def _ensure_migrations(conn) -> None:
             conn.execute("ALTER TABLE attendance ADD COLUMN scanner_id TEXT DEFAULT 'Main Kiosk'")
         if "is_excused" not in cols:
             conn.execute("ALTER TABLE attendance ADD COLUMN is_excused INTEGER DEFAULT 0")
-        if "excuse_slip_path" not in cols:
-            conn.execute("ALTER TABLE attendance ADD COLUMN excuse_slip_path TEXT DEFAULT NULL")
 
         sched_cnt = conn.execute("SELECT COUNT(*) FROM schedules").fetchone()[0]
         if sched_cnt == 0:

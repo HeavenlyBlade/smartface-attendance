@@ -455,53 +455,13 @@ def update_lateness(attendance_id):
     """
     POST /lateness/<attendance_id>/update
     Update why a student was late (reason, remarks, excused status).
-    Accepts optional excuse slip photo upload.
     """
-    import os
-    from datetime import datetime
-    from werkzeug.utils import secure_filename
-    
     reason = request.form.get("reason", "").strip()
     custom_reason = request.form.get("custom_reason", "").strip()
     remarks = request.form.get("remarks", "").strip()
     is_excused = 1 if request.form.get("is_excused") == "1" else 0
 
     final_reason = custom_reason if (reason == "Other" and custom_reason) else reason
-
-    # Handle excuse slip file upload
-    excuse_slip_path = None
-    if "excuse_slip" in request.files:
-        file = request.files["excuse_slip"]
-        if file and file.filename:
-            # Validate file size (5 MB max)
-            file.seek(0, os.SEEK_END)
-            file_size = file.tell()
-            file.seek(0)
-            if file_size > 5 * 1024 * 1024:
-                flash("Excuse slip file is too large. Maximum size is 5 MB.", "danger")
-                return redirect(request.referrer or url_for("attendance.lateness"))
-            
-            # Get attendance record to retrieve user_id and date
-            att_record = execute_query(
-                "SELECT user_id, date FROM attendance WHERE id = ?",
-                params=(attendance_id,),
-                fetchone=True
-            )
-            if att_record:
-                user_id = att_record["user_id"]
-                date_str = att_record["date"]
-                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                
-                # Generate filename: <user_id>_<date>_<timestamp>.<ext>
-                ext = os.path.splitext(secure_filename(file.filename))[1] or ".jpg"
-                filename = f"{user_id}_{date_str}_{timestamp}{ext}"
-                
-                # Save file
-                upload_dir = os.path.join("uploads", "excuse_slips")
-                os.makedirs(upload_dir, exist_ok=True)
-                file_path = os.path.join(upload_dir, filename)
-                file.save(file_path)
-                excuse_slip_path = file_path
 
     admin_id = session.get("user_id")
     try:
@@ -511,12 +471,11 @@ def update_lateness(attendance_id):
             remarks=remarks,
             is_excused=is_excused,
             admin_id=admin_id,
-            excuse_slip_path=excuse_slip_path,
         )
         write_audit(
             user_id=admin_id,
             action=ACTION_UPDATE_LATE_REASON,
-            details=f"Updated lateness for record ID={attendance_id}: reason='{final_reason}', excused={is_excused}" + (f", uploaded excuse slip: {excuse_slip_path}" if excuse_slip_path else ""),
+            details=f"Updated lateness for record ID={attendance_id}: reason='{final_reason}', excused={is_excused}",
             ip_address=request.remote_addr or "",
         )
         flash("Lateness record updated successfully.", "success")
