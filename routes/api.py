@@ -157,15 +157,34 @@ def enroll():
 
         # Step B: INSERT face_encodings BLOBs
         try:
-            encoding_rows = [
-                (new_user_id, serialize_encoding(enc), idx + 1)
-                for idx, enc in enumerate(encodings)
-            ]
+            # Determine encoding type based on what backend was used
+            if hasattr(encode_samples, '__module__'):
+                # Check if InsightFace was used by looking at encoding dimensions
+                encoding_type = "insightface" if encodings and len(encodings[0]) == 512 else "dlib"
+            else:
+                encoding_type = "dlib"
+            
+            # Serialize based on encoding type
+            from services.face_service import serialize_encoding
+            from services.face_service_insightface import serialize_insightface_encoding
+            
+            if encoding_type == "insightface":
+                encoding_rows = [
+                    (new_user_id, serialize_insightface_encoding(enc), idx + 1, encoding_type)
+                    for idx, enc in enumerate(encodings)
+                ]
+            else:
+                encoding_rows = [
+                    (new_user_id, serialize_encoding(enc), idx + 1, encoding_type)
+                    for idx, enc in enumerate(encodings)
+                ]
+            
             cursor.executemany(
-                "INSERT INTO face_encodings (user_id, encoding, sample_no) VALUES (?, ?, ?)",
+                "INSERT INTO face_encodings (user_id, encoding, sample_no, encoding_type) VALUES (?, ?, ?, ?)",
                 encoding_rows,
             )
-            logger.info("enroll: inserted %d face_encodings for user_id=%s", len(encodings), new_user_id)
+            logger.info("enroll: inserted %d face_encodings (%s) for user_id=%s", 
+                       len(encodings), encoding_type, new_user_id)
         except Exception as exc:
             logger.error("enroll: failed to insert face_encodings: %s", exc)
             conn.rollback()

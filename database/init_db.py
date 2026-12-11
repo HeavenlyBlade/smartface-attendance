@@ -100,6 +100,12 @@ def _ensure_migrations(conn) -> None:
             conn.execute("ALTER TABLE attendance ADD COLUMN scanner_id TEXT DEFAULT 'Main Kiosk'")
         if "is_excused" not in cols:
             conn.execute("ALTER TABLE attendance ADD COLUMN is_excused INTEGER DEFAULT 0")
+        
+        # Add encoding_type column to face_encodings table for InsightFace migration
+        enc_cols = [r[1] for r in conn.execute("PRAGMA table_info(face_encodings)").fetchall()]
+        if "encoding_type" not in enc_cols:
+            conn.execute("ALTER TABLE face_encodings ADD COLUMN encoding_type TEXT DEFAULT 'dlib'")
+            logger.info("Added encoding_type column to face_encodings table")
 
         sched_cnt = conn.execute("SELECT COUNT(*) FROM schedules").fetchone()[0]
         if sched_cnt == 0:

@@ -1,6 +1,6 @@
 """
 services/face_service.py -- SmartFace facial encoding cache and recognition pipeline
-Backend: face_recognition + dlib-bin. Liveness: EAR blink detection.
+Backend: InsightFace (primary) + face_recognition/dlib (fallback). Liveness: EAR blink detection.
 """
 
 import base64
@@ -20,6 +20,18 @@ except ImportError:
     face_recognition = None
     FACE_RECOGNITION_AVAILABLE = False
     logging.getLogger(__name__).warning("face_recognition not available")
+
+try:
+    from services.face_service_insightface import (
+        encode_samples_insightface,
+        recognize_frame_insightface,
+        serialize_insightface_encoding,
+        deserialize_insightface_encoding
+    )
+    INSIGHTFACE_AVAILABLE = True
+except ImportError as exc:
+    INSIGHTFACE_AVAILABLE = False
+    logging.getLogger(__name__).warning("InsightFace not available, using dlib fallback: %s", exc)
 
 import config
 
@@ -140,7 +152,7 @@ def load_known_faces() -> None:
     try:
         from models.db import execute_query
         rows = execute_query(
-            "SELECT user_id, encoding FROM face_encodings WHERE encoding IS NOT NULL",
+            "SELECT user_id, encoding, encoding_type FROM face_encodings WHERE encoding IS NOT NULL",
             fetchall=True
         )
     except Exception as exc:
@@ -149,8 +161,18 @@ def load_known_faces() -> None:
     enc_tmp, uid_tmp = [], []
     for row in (rows or []):
         try:
-            enc = deserialize_encoding(bytes(row["encoding"]))
-            if enc.shape != (128,): raise ValueError("bad shape")
+            enc_type = row.get("encoding_type", "dlib")
+            enc_blob = bytes(row["encoding"])
+            
+            if enc_type == "insightface":
+                enc = deserialize_insightface_encoding(enc_blob)
+                if enc.shape != (512,):
+                    raise ValueError(f"bad shape: expected (512,), got {enc.shape}")
+            else:
+                enc = deserialize_encoding(enc_blob)
+                if enc.shape != (128,):
+                    raise ValueError(f"bad shape: expected (128,), got {enc.shape}")
+            
             enc_tmp.append(enc)
             uid_tmp.append(int(row["user_id"]))
         except Exception as exc:
@@ -166,7 +188,7 @@ def reload_known_faces() -> None:
     try:
         from models.db import execute_query
         rows = execute_query(
-            "SELECT user_id, encoding FROM face_encodings WHERE encoding IS NOT NULL",
+            "SELECT user_id, encoding, encoding_type FROM face_encodings WHERE encoding IS NOT NULL",
             fetchall=True
         )
     except Exception as exc:
@@ -175,8 +197,18 @@ def reload_known_faces() -> None:
     enc_tmp, uid_tmp = [], []
     for row in (rows or []):
         try:
-            enc = deserialize_encoding(bytes(row["encoding"]))
-            if enc.shape != (128,): raise ValueError("bad shape")
+            enc_type = row.get("encoding_type", "dlib")
+            enc_blob = bytes(row["encoding"])
+            
+            if enc_type == "insightface":
+                enc = deserialize_insightface_encoding(enc_blob)
+                if enc.shape != (512,):
+                    raise ValueError(f"bad shape: expected (512,), got {enc.shape}")
+            else:
+                enc = deserialize_encoding(enc_blob)
+                if enc.shape != (128,):
+                    raise ValueError(f"bad shape: expected (128,), got {enc.shape}")
+            
             enc_tmp.append(enc)
             uid_tmp.append(int(row["user_id"]))
         except Exception as exc:
@@ -192,8 +224,17 @@ def reload_known_faces() -> None:
 # ---------------------------------------------------------------------------
 
 def encode_samples(image_list: list) -> list:
+    """
+    Encode face samples using InsightFace (primary) or dlib (fallback).
+    Returns list of embeddings (512-dim for InsightFace, 128-dim for dlib).
+    """
+    if INSIGHTFACE_AVAILABLE and config.USE_INSIGHTFACE:
+        return encode_samples_insightface(image_list)
+    
+    # Fallback to dlib
     if not FACE_RECOGNITION_AVAILABLE:
-        raise RuntimeError("face_recognition is not installed")
+        raise RuntimeError("Neither InsightFace nor face_recognition is available")
+    
     results = []
     for idx, img_bytes in enumerate(image_list, start=1):
         np_arr = np.frombuffer(img_bytes, np.uint8)
@@ -278,8 +319,46 @@ def _get_user_name(user_id: int) -> str:
 
 
 def recognize_frame(image_b64: str) -> list:
+    """
+    Recognize faces using InsightFace (primary) or dlib (fallback).
+    Automatically handles mixed encodings (InsightFace 512-dim + dlib 128-dim).
+    """
+    # Route to InsightFace if available and enabled
+    if INSIGHTFACE_AVAILABLE and config.USE_INSIGHTFACE:
+        # Build enrolled_embeddings dict from cache
+        with _cache_lock:
+            enc_snapshot = list(known_encodings)
+            uid_snapshot = list(known_user_ids)
+        
+        try:
+            from models.db import execute_query
+            # Get encoding types to properly route each user
+            rows = execute_query(
+                "SELECT user_id, encoding_type FROM face_encodings WHERE encoding IS NOT NULL",
+                fetchall=True
+            )
+            enc_types = {row["user_id"]: row.get("encoding_type", "dlib") for row in (rows or [])}
+        except Exception as exc:
+            logger.warning("Could not fetch encoding types: %s", exc)
+            enc_types = {}
+        
+        enrolled_embeddings = {}
+        for uid, enc in zip(uid_snapshot, enc_snapshot):
+            enc_type = enc_types.get(uid, "dlib")
+            # Only use InsightFace encodings for InsightFace recognition
+            if enc_type == "insightface":
+                full_name = _get_user_name(uid)
+                enrolled_embeddings[uid] = (enc, full_name)
+        
+        # If we have InsightFace enrollments, use InsightFace recognition
+        if enrolled_embeddings:
+            return recognize_frame_insightface(image_b64, enrolled_embeddings)
+        else:
+            logger.info("No InsightFace enrollments found, falling back to dlib")
+    
+    # Fallback to dlib recognition
     if not FACE_RECOGNITION_AVAILABLE:
-        logger.error("recognize_frame: face_recognition not available")
+        logger.error("recognize_frame: Neither InsightFace nor face_recognition available")
         return []
 
     # Step 1: Decode base64 JPEG to numpy array
@@ -334,12 +413,29 @@ def recognize_frame(image_b64: str) -> list:
     with _cache_lock:
         enc_snapshot = list(known_encodings)
         uid_snapshot = list(known_user_ids)
+    
+    # Filter to only dlib encodings (128-dim)
+    try:
+        from models.db import execute_query
+        rows = execute_query(
+            "SELECT user_id, encoding_type FROM face_encodings WHERE encoding IS NOT NULL",
+            fetchall=True
+        )
+        enc_types = {row["user_id"]: row.get("encoding_type", "dlib") for row in (rows or [])}
+    except Exception as exc:
+        logger.warning("Could not fetch encoding types: %s", exc)
+        enc_types = {}
+    
+    # Filter to only dlib encodings for dlib recognition
+    dlib_indices = [i for i, uid in enumerate(uid_snapshot) if enc_types.get(uid, "dlib") == "dlib"]
+    enc_snapshot = [enc_snapshot[i] for i in dlib_indices]
+    uid_snapshot = [uid_snapshot[i] for i in dlib_indices]
 
     gray_frame = None
     results = []
     for enc, loc in zip(encs, locs):
         if enc_snapshot:
-            # Step 6: Euclidean distances against every known encoding in cache
+            # Step 6: Euclidean distances against every known dlib encoding in cache
             distances  = face_recognition.face_distance(enc_snapshot, enc)
             best_index = int(np.argmin(distances))
             best_dist  = float(distances[best_index])
