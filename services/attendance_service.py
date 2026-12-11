@@ -158,7 +158,8 @@ def log_attendance(user_id: int, confidence: float, scanner_id: str = "Main Kios
         "ON CONFLICT (user_id, date) DO UPDATE SET "
         "time_out = EXCLUDED.time_in, "
         "confidence = EXCLUDED.confidence, "
-        "scanner_id = EXCLUDED.scanner_id"
+        "scanner_id = EXCLUDED.scanner_id "
+        "-- time_in, status, late_minutes, late_reason are locked from first scan"
     )
     params = (
         user_id,

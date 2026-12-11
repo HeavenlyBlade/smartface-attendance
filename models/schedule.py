@@ -153,24 +153,37 @@ def get_schedule_for_user(user_id: int, current_dt: Optional[datetime] = None) -
     """
     Find the best matching schedule for a user.
     Uses separate schedules for Students (BSA, BSBA, BSIT, BSCE, BSIE) and Faculty.
+    Checks user_schedules junction table first (many-to-many), then falls back to department/role matching.
     """
     if current_dt is None:
         current_dt = datetime.now()
 
     day_name = DAY_NAMES[current_dt.weekday()]
 
-    # Fetch user's department, role, and explicit schedule_id
+    # Fetch user's department and role
     user_row = execute_query(
-        "SELECT department, role, schedule_id FROM users WHERE id = ? LIMIT 1",
+        "SELECT department, role FROM users WHERE id = ? LIMIT 1",
         params=(user_id,),
         fetchone=True,
     )
 
-    # Check explicit schedule_id assignment first
-    if user_row and user_row["schedule_id"]:
-        pinned = get_schedule_by_id(int(user_row["schedule_id"]))
-        if pinned and pinned.get("is_active"):
-            return pinned
+    # Check user_schedules junction table first (many-to-many relationship)
+    user_schedule_rows = execute_query(
+        "SELECT schedule_id FROM user_schedules WHERE user_id = ?",
+        params=(user_id,),
+        fetchall=True,
+    )
+    user_schedule_ids = [row["schedule_id"] for row in user_schedule_rows] if user_schedule_rows else []
+
+    # If user has explicit schedule assignments, check them first
+    if user_schedule_ids:
+        for sched_id in user_schedule_ids:
+            pinned = get_schedule_by_id(int(sched_id))
+            if pinned and pinned.get("is_active"):
+                days = [d.strip() for d in pinned.get("days_of_week", "").split(",") if d.strip()]
+                if not days or (day_name in days):
+                    return pinned
+
     user_dept = (user_row["department"] if user_row and user_row["department"] else "").strip().lower()
     user_role = (user_row["role"] if user_row and user_row["role"] else "student").strip().lower()
 

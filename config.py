@@ -25,7 +25,7 @@ load_dotenv()
 # Face-matching & Liveness
 # ---------------------------------------------------------------------------
 
-TOLERANCE: float = float(os.getenv("TOLERANCE", 0.48))
+TOLERANCE: float = float(os.getenv("TOLERANCE", 0.42))
 REQUIRE_LIVENESS: bool = os.getenv("REQUIRE_LIVENESS", "0").lower() in ("1", "true", "yes")
 
 # ---------------------------------------------------------------------------

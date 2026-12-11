@@ -70,6 +70,23 @@ def _ensure_migrations(conn) -> None:
                 if "duplicate column" not in str(e).lower():
                     raise
 
+        # Create user_schedules junction table for many-to-many relationship
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_schedules (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+                PRIMARY KEY (user_id, schedule_id)
+            )
+        """)
+
+        # Migrate existing schedule_id data from users table to user_schedules
+        migrated = conn.execute("SELECT COUNT(*) FROM user_schedules").fetchone()[0]
+        if migrated == 0:
+            conn.execute("""
+                INSERT INTO user_schedules (user_id, schedule_id)
+                SELECT id, schedule_id FROM users WHERE schedule_id IS NOT NULL
+            """)
+
         cols = [r[1] for r in conn.execute("PRAGMA table_info(attendance)").fetchall()]
         if "schedule_id" not in cols:
             conn.execute("ALTER TABLE attendance ADD COLUMN schedule_id INTEGER REFERENCES schedules(id)")
@@ -83,6 +100,8 @@ def _ensure_migrations(conn) -> None:
             conn.execute("ALTER TABLE attendance ADD COLUMN scanner_id TEXT DEFAULT 'Main Kiosk'")
         if "is_excused" not in cols:
             conn.execute("ALTER TABLE attendance ADD COLUMN is_excused INTEGER DEFAULT 0")
+        if "excuse_slip_path" not in cols:
+            conn.execute("ALTER TABLE attendance ADD COLUMN excuse_slip_path TEXT DEFAULT NULL")
 
         sched_cnt = conn.execute("SELECT COUNT(*) FROM schedules").fetchone()[0]
         if sched_cnt == 0:

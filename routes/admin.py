@@ -704,6 +704,71 @@ def schedule_delete(sched_id):
 
 
 # ---------------------------------------------------------------------------
+# User Schedules Management (Many-to-Many)
+# ---------------------------------------------------------------------------
+
+@admin_bp.route("/users/<int:user_id>/schedules", methods=["GET"])
+@role_required("admin")
+def get_user_schedules(user_id):
+    """GET /users/<user_id>/schedules — Fetch all schedules assigned to a user."""
+    from flask import jsonify
+    rows = execute_query(
+        "SELECT s.* FROM schedules s JOIN user_schedules us ON s.id = us.schedule_id WHERE us.user_id = ?",
+        params=(user_id,),
+        fetchall=True,
+    )
+    return jsonify({"schedules": rows or []})
+
+
+@admin_bp.route("/users/<int:user_id>/schedules/add", methods=["POST"])
+@role_required("admin")
+def add_user_schedule(user_id):
+    """POST /users/<user_id>/schedules/add — Assign a schedule to a user."""
+    from flask import jsonify
+    schedule_id = request.json.get("schedule_id") if request.is_json else request.form.get("schedule_id")
+    if not schedule_id:
+        return jsonify({"success": False, "error": "schedule_id required"}), 400
+    
+    execute_query(
+        "INSERT OR IGNORE INTO user_schedules (user_id, schedule_id) VALUES (?, ?)",
+        params=(user_id, int(schedule_id)),
+        commit=True,
+    )
+    admin_id = session.get("user_id")
+    write_audit(
+        user_id=admin_id,
+        action="schedule_assign",
+        details=f"Assigned schedule {schedule_id} to user {user_id}",
+        ip_address=request.remote_addr or "",
+    )
+    return jsonify({"success": True})
+
+
+@admin_bp.route("/users/<int:user_id>/schedules/remove", methods=["POST"])
+@role_required("admin")
+def remove_user_schedule(user_id):
+    """POST /users/<user_id>/schedules/remove — Remove a schedule assignment from a user."""
+    from flask import jsonify
+    schedule_id = request.json.get("schedule_id") if request.is_json else request.form.get("schedule_id")
+    if not schedule_id:
+        return jsonify({"success": False, "error": "schedule_id required"}), 400
+    
+    execute_query(
+        "DELETE FROM user_schedules WHERE user_id = ? AND schedule_id = ?",
+        params=(user_id, int(schedule_id)),
+        commit=True,
+    )
+    admin_id = session.get("user_id")
+    write_audit(
+        user_id=admin_id,
+        action="schedule_unassign",
+        details=f"Removed schedule {schedule_id} from user {user_id}",
+        ip_address=request.remote_addr or "",
+    )
+    return jsonify({"success": True})
+
+
+# ---------------------------------------------------------------------------
 # Server Shutdown (for cleanly stopping background SmartFace.exe)
 # ---------------------------------------------------------------------------
 

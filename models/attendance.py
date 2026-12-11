@@ -203,14 +203,23 @@ def update_late_details(
     remarks: str,
     is_excused: int,
     admin_id: int,
+    excuse_slip_path: str = None,
 ) -> bool:
     """Update lateness explanation and excuse status for an attendance record."""
-    sql = (
-        "UPDATE attendance "
-        "SET late_reason = ?, late_remarks = ?, is_excused = ?, marked_by = ? "
-        "WHERE id = ?"
-    )
-    execute_query(sql, params=(reason.strip(), remarks.strip(), int(is_excused), admin_id, attendance_id), commit=True)
+    if excuse_slip_path:
+        sql = (
+            "UPDATE attendance "
+            "SET late_reason = ?, late_remarks = ?, is_excused = ?, marked_by = ?, excuse_slip_path = ? "
+            "WHERE id = ?"
+        )
+        execute_query(sql, params=(reason.strip(), remarks.strip(), int(is_excused), admin_id, excuse_slip_path, attendance_id), commit=True)
+    else:
+        sql = (
+            "UPDATE attendance "
+            "SET late_reason = ?, late_remarks = ?, is_excused = ?, marked_by = ? "
+            "WHERE id = ?"
+        )
+        execute_query(sql, params=(reason.strip(), remarks.strip(), int(is_excused), admin_id, attendance_id), commit=True)
     logger.info("update_late_details: attendance_id=%d updated by admin_id=%d", attendance_id, admin_id)
     return True
 
