@@ -139,7 +139,7 @@ for _rel in ('data', os.path.join('uploads', 'face_samples')):
 _readme_path = os.path.join(_dist_dir, 'README_DEPLOY.txt')
 with open(_readme_path, 'w', encoding='utf-8') as _rf:
     _rf.write(
-        "SmartFace — Portable Deployment Guide\n"
+        "SmartFace  EPortable Deployment Guide\n"
         "=====================================\n\n"
         "1. Copy the ENTIRE 'SmartFace' folder (SmartFace.exe, _internal, .env, data, uploads)\n"
         "   to the target Windows 10/11 (64-bit) PC. Do NOT copy SmartFace.exe alone.\n"
