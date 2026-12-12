@@ -396,7 +396,7 @@
    *
    * Serialises as JSON:
    *  {full_name, email, id_number, department, role, consent_given: 1,
-   *   samples: [base64DataUrl, ...]}
+   *   schedule_ids: [id1, id2, ...], samples: [base64DataUrl, ...]}
    *
    * Posts to API_URL (POST /api/enroll).
    */
@@ -424,13 +424,116 @@
       return;
     }
 
+    // ---- Check if InsightFace model is downloaded (first-time setup) ----
+    checkModelStatusAndEnroll();
+  }
+
+  /**
+   * Check if InsightFace model exists, show download modal if needed, then enroll.
+   */
+  function checkModelStatusAndEnroll() {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Checking...';
+
+    fetch('/api/model-status', {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' }
+    })
+      .then(function(response) {
+        return response.json();
+      })
+      .then(function(data) {
+        if (data.downloaded === false) {
+          // Show download modal before enrollment
+          showModelDownloadModal();
+        }
+        // Proceed with enrollment (modal will stay visible during download)
+        performEnrollment();
+      })
+      .catch(function(err) {
+        // Fallback: proceed with enrollment even if check fails
+        logger.warning('Model status check failed, proceeding anyway:', err);
+        performEnrollment();
+      });
+  }
+
+  /**
+   * Show the model download progress modal.
+   */
+  function showModelDownloadModal() {
+    var modal = document.getElementById('model-download-modal');
+    if (modal) {
+      modal.style.display = 'flex';
+      // Simulate progress bar (actual download is on backend, we can't track real progress)
+      simulateDownloadProgress();
+    }
+  }
+
+  /**
+   * Hide the model download progress modal.
+   */
+  function hideModelDownloadModal() {
+    var modal = document.getElementById('model-download-modal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  /**
+   * Simulate download progress bar (60s timeout with smooth animation).
+   */
+  function simulateDownloadProgress() {
+    var progressBar = document.getElementById('download-progress-bar');
+    if (!progressBar) return;
+    
+    var progress = 0;
+    var interval = setInterval(function() {
+      progress += 1.67; // Reach 100% in 60 steps (60s)
+      if (progress > 95) progress = 95; // Cap at 95% until actual completion
+      progressBar.style.width = progress + '%';
+    }, 1000);
+    
+    // Store interval ID so we can clear it on completion
+    window._downloadProgressInterval = interval;
+  }
+
+  /**
+   * Complete the progress bar animation and hide modal.
+   */
+  function completeDownloadProgress() {
+    var progressBar = document.getElementById('download-progress-bar');
+    if (progressBar) progressBar.style.width = '100%';
+    
+    if (window._downloadProgressInterval) {
+      clearInterval(window._downloadProgressInterval);
+      window._downloadProgressInterval = null;
+    }
+    
+    // Hide modal after brief delay
+    setTimeout(function() {
+      hideModelDownloadModal();
+    }, 800);
+  }
+
+  /**
+   * Perform the actual enrollment API call.
+   */
+  function performEnrollment() {
+
+  /**
+   * Perform the actual enrollment API call.
+   */
+  function performEnrollment() {
     // ---- Build payload ----
     var fullName   = document.getElementById('full-name').value.trim();
     var email      = document.getElementById('email').value.trim();
     var idNumber   = document.getElementById('id-number').value.trim();
     var department = document.getElementById('department').value.trim();
     var role       = document.getElementById('role').value;
-    var scheduleId = document.getElementById('schedule-select') ? parseInt(document.getElementById('schedule-select').value) || null : null;
+    
+    // Collect all checked schedule IDs
+    var scheduleIds = [];
+    document.querySelectorAll('.schedule-checkbox:checked').forEach(function(cb) {
+      scheduleIds.push(parseInt(cb.value));
+    });
 
     // Strip the data-URL prefix — send only the raw base64 content
     var samplesBase64 = capturedSamples.map(function (url) {
@@ -443,7 +546,7 @@
       id_number:     idNumber,
       department:    department,
       role:          role,
-      schedule_id:   scheduleId,
+      schedule_ids:  scheduleIds,  // Changed from schedule_id to schedule_ids array
       consent_given: 1,
       samples:       samplesBase64
     };
@@ -464,6 +567,9 @@
         });
       })
       .then(function (result) {
+        // Complete download progress if modal was shown
+        completeDownloadProgress();
+        
         if (result.ok) {
           handleEnrollSuccess(result.data);
         } else {
@@ -471,6 +577,9 @@
         }
       })
       .catch(function (err) {
+        // Complete download progress on error too
+        completeDownloadProgress();
+        
         // Network / parse error
         hideLoading();
         showToast('Network error: ' + (err.message || 'Could not reach server.'), 'error');
