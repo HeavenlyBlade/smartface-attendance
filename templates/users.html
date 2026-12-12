@@ -75,9 +75,25 @@
     box-shadow:    var(--shadow-lg);
     width:         100%;
     max-width:     500px;
-    padding:       2rem;
+    max-height:    90vh;
+    padding:       0;
     position:      relative;
     animation:     modalIn 0.18s ease;
+    display:       flex;
+    flex-direction: column;
+  }
+
+  .modal-header {
+    padding:       2rem 2rem 1rem 2rem;
+    flex-shrink:   0;
+  }
+
+  .modal-body {
+    padding:       0 2rem 1rem 2rem;
+    overflow-y:    auto;
+    overflow-x:    hidden;
+    flex:          1 1 auto;
+    max-height:    calc(90vh - 180px);
   }
 
   @keyframes modalIn {
@@ -88,7 +104,7 @@
   .modal-title {
     font-size:     1.15rem;
     font-weight:   700;
-    margin-bottom: 1.25rem;
+    margin:        0;
     color:         var(--color-dark);
   }
 
@@ -105,6 +121,7 @@
     padding:    0.2rem 0.4rem;
     border-radius: var(--radius-sm);
     transition: background 0.15s;
+    z-index:    10;
   }
   .modal-close:hover { background: var(--color-bg); }
 
@@ -112,7 +129,13 @@
     display:         flex;
     justify-content: flex-end;
     gap:             0.6rem;
-    margin-top:      1.5rem;
+    padding:         1rem 2rem 2rem 2rem;
+    flex-shrink:     0;
+    background:      var(--color-white);
+    border-top:      1px solid #e5e7eb;
+    margin:          0;
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
   }
 
   /* ---- Inline confirm mini-modal ---- */
@@ -457,10 +480,15 @@
      aria-labelledby="editModalTitle">
   <div class="modal-dialog">
     <button class="modal-close" onclick="closeEditModal()" aria-label="Close">×</button>
-    <h2 class="modal-title" id="editModalTitle">Edit User Profile</h2>
+    
+    <div class="modal-header">
+      <h2 class="modal-title" id="editModalTitle">Edit User Profile</h2>
+    </div>
 
     <form id="editForm" method="POST" action="" novalidate>
       <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+      
+      <div class="modal-body">
       <div class="form-group">
         <label class="form-label" for="edit-full-name">
           Full Name <span class="required">*</span>
@@ -573,6 +601,7 @@
         </div>
         <small class="form-text text-muted">Add multiple schedules for users with varying time requirements</small>
       </div>
+      </div><!-- /modal-body -->
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-primary" onclick="closeEditModal()">

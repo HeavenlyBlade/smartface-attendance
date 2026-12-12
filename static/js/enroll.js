@@ -64,6 +64,21 @@
   /**
    * Request camera access and wire up the video element.
    * Called on page load and again when the user clicks "Retry Camera".
+   * 
+   * BROWSER BEHAVIOR NOTE (Issue #2):
+   * Camera permissions are granted per-origin (localhost:5000), BUT different
+   * pages may request permissions separately if:
+   * - Different camera constraints are used (resolution, facingMode, etc.)
+   * - getUserMedia is called with different parameters
+   * - The browser's permission cache has expired
+   * 
+   * This is EXPECTED browser security behavior. Even if permission was granted
+   * on the kiosk page, the enrollment page may request it again because:
+   * 1. Kiosk uses {width: 1280, height: 720, facingMode: 'user'}
+   * 2. Enroll uses {video: true} (default constraints)
+   * 
+   * To minimize re-prompting, both pages should use identical constraints.
+   * However, some re-prompting is unavoidable due to browser security policies.
    */
   function startCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -76,8 +91,15 @@
     if (errorPanel) errorPanel.style.display = 'none';
     if (video) video.style.display = '';
 
+    // Use same constraints as kiosk to minimize permission re-prompts
     navigator.mediaDevices
-      .getUserMedia({ video: true })
+      .getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          facingMode: 'user'
+        }
+      })
       .then(function (stream) {
         activeStream = stream;
         video.srcObject = stream;

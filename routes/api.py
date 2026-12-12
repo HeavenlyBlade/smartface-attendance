@@ -362,6 +362,8 @@ def recognize():
     Frame recognition pipeline with real-time WebSocket notifications.
     Rate limited to 100 requests per minute per IP.
     """
+    t_total_start = time.monotonic()
+    
     if request.content_length is not None and request.content_length > 300 * 1024:
         return jsonify({"status": "error", "message": "frame too large"}), 413
 
@@ -388,10 +390,15 @@ def recognize():
         logger.error("recognize: unexpected error in recognition pipeline: %s", exc)
         return jsonify({"error": "Invalid image payload"}), 400
 
-    elapsed = time.monotonic() - t_start
-    if elapsed > 2.0:
-        logger.warning("recognize: pipeline took %.3f s (> 2 s threshold)", elapsed)
+    t_recognition = time.monotonic() - t_start
+    
+    # Log recognition performance
+    if t_recognition > 0.5:
+        logger.warning("recognize: face detection took %.3f s (> 500ms threshold)", t_recognition)
+    elif t_recognition > 0.3:
+        logger.info("recognize: face detection took %.3f s (acceptable)", t_recognition)
 
+    t_db_start = time.monotonic()
     for face in faces:
         uid = face.get("user_id")
         if uid is None:
@@ -439,5 +446,12 @@ def recognize():
                             logger.info("WebSocket: emitted new_attendance for user_id=%d", uid)
             except Exception as exc:
                 logger.warning("recognize: failed to emit WebSocket event: %s", exc)
+
+    t_db = time.monotonic() - t_db_start
+    t_total = time.monotonic() - t_total_start
+    
+    # Log overall performance breakdown
+    if t_total > 0.5:
+        logger.info("recognize: total=%.3fs (recognition=%.3fs, db=%.3fs)", t_total, t_recognition, t_db)
 
     return jsonify({"faces": faces}), 200

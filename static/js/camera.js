@@ -11,6 +11,11 @@
   var CAPTURE_QUALITY      = cfg.captureQuality  || 0.72;
   var CAPTURE_INTERVAL_MS  = cfg.captureIntervalMs || 250;
   var TARGET_WIDTH         = 640;
+  
+  // Performance monitoring
+  var perfHistory = [];
+  var PERF_HISTORY_SIZE = 10;
+  var lastPerfWarningTime = 0;
 
   /* DOM */
   var video             = document.getElementById('kiosk-video');
@@ -247,6 +252,7 @@
     }
 
     processing = true;
+    var tickStart = performance.now();
 
     if (currentAbortController) {
       try { currentAbortController.abort(); } catch (e) {}
@@ -277,6 +283,8 @@
     var b64 = cap.toDataURL('image/jpeg', CAPTURE_QUALITY).split(',')[1];
     var scannerId = window.SMARTFACE_SCANNER_ID || localStorage.getItem('smartface_scanner_id') || 'Main Kiosk';
 
+    var fetchStart = performance.now();
+
     fetch(RECOGNIZE_URL, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -285,6 +293,30 @@
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
+      var fetchEnd = performance.now();
+      var roundTrip = fetchEnd - fetchStart;
+      var totalTime = fetchEnd - tickStart;
+      
+      // Track performance history
+      perfHistory.push(roundTrip);
+      if (perfHistory.length > PERF_HISTORY_SIZE) perfHistory.shift();
+      
+      // Calculate average roundtrip time
+      var avgTime = perfHistory.reduce(function(a,b){return a+b;}, 0) / perfHistory.length;
+      
+      // Warn if recognition is consistently slow (avg > 800ms)
+      if (avgTime > 800 && (Date.now() - lastPerfWarningTime) > 30000) {
+        console.warn('SmartFace: Face detection averaging ' + avgTime.toFixed(0) + 'ms (expected <500ms). Check server load.');
+        lastPerfWarningTime = Date.now();
+      }
+      
+      // Update face status text with performance hint on slow detection
+      if (roundTrip > 1000) {
+        if (faceStatus) {
+          faceStatus.textContent = 'Waiting for face... (server slow: ' + roundTrip.toFixed(0) + 'ms)';
+        }
+      }
+      
       var faces = (data && Array.isArray(data.faces)) ? data.faces : [];
 
       if (faces.length > 0) {
