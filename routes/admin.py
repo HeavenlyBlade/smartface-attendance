@@ -25,6 +25,7 @@ from flask import (
     request,
     session,
     url_for,
+    current_app,
 )
 
 from models.audit import (
@@ -58,6 +59,11 @@ import config
 logger = logging.getLogger(__name__)
 
 admin_bp = Blueprint("admin", __name__)
+
+
+def get_cache():
+    """Helper to access Flask-Caching instance."""
+    return current_app.cache if hasattr(current_app, 'cache') else None
 
 
 # ---------------------------------------------------------------------------
@@ -190,6 +196,13 @@ def deactivate_user_route(user_id: int):
                 f"User '{target['full_name']}' has been reactivated.",
                 "success",
             )
+        
+        # Invalidate users cache
+        cache = get_cache()
+        if cache:
+            cache.delete("all_users")
+            cache.delete(f"user_schedules_{user_id}")
+            
     except Exception as exc:
         logger.error(
             "deactivate_user_route: failed for user_id=%s — %s", user_id, exc
@@ -245,6 +258,13 @@ def edit_user_route(user_id: int):
 
     try:
         update_user(user_id, fields)
+        
+        # Invalidate users cache
+        cache = get_cache()
+        if cache:
+            cache.delete("all_users")
+            cache.delete(f"user_schedules_{user_id}")
+        
         flash(
             f"Profile for '{target['full_name']}' has been updated successfully.",
             "success",
@@ -629,6 +649,12 @@ def schedule_create():
         details=f"Created {role} schedule '{name}' (ID={new_id}, dept={department}, {start_time}-{end_time}, grace={grace_period_mins}m)",
         ip_address=request.remote_addr or "",
     )
+    
+    # Invalidate schedules cache
+    cache = get_cache()
+    if cache:
+        cache.delete("all_schedules")
+    
     flash(f"{role.capitalize()} schedule '{name}' created successfully.", "success")
     return redirect(url_for("admin.schedules", tab=role))
 
@@ -679,6 +705,12 @@ def schedule_edit(sched_id):
         details=f"Updated {role} schedule ID={sched_id} '{name}'",
         ip_address=request.remote_addr or "",
     )
+    
+    # Invalidate schedules cache
+    cache = get_cache()
+    if cache:
+        cache.delete("all_schedules")
+    
     flash(f"Schedule '{name}' updated successfully.", "success")
     return redirect(url_for("admin.schedules", tab=role))
 
@@ -699,6 +731,12 @@ def schedule_delete(sched_id):
         details=f"Deleted schedule ID={sched_id} '{sched.get('name')}'",
         ip_address=request.remote_addr or "",
     )
+    
+    # Invalidate schedules cache
+    cache = get_cache()
+    if cache:
+        cache.delete("all_schedules")
+    
     flash(f"Schedule '{sched.get('name')}' deleted successfully.", "success")
     return redirect(url_for("admin.schedules"))
 
@@ -712,11 +750,28 @@ def schedule_delete(sched_id):
 def get_user_schedules(user_id):
     """GET /users/<user_id>/schedules — Fetch all schedules assigned to a user."""
     from flask import jsonify
+    
+    cache = get_cache()
+    cache_key = f"user_schedules_{user_id}"
+    
+    # Try to get from cache
+    if cache:
+        cached = cache.get(cache_key)
+        if cached:
+            logger.debug(f"Cache hit for {cache_key}")
+            return jsonify({"schedules": cached})
+    
+    # Cache miss - fetch from database
     rows = execute_query(
         "SELECT s.* FROM schedules s JOIN user_schedules us ON s.id = us.schedule_id WHERE us.user_id = ?",
         params=(user_id,),
         fetchall=True,
     )
+    
+    # Store in cache (5 minutes TTL)
+    if cache:
+        cache.set(cache_key, rows or [], timeout=300)
+    
     return jsonify({"schedules": rows or []})
 
 
@@ -741,6 +796,14 @@ def add_user_schedule(user_id):
         details=f"Assigned schedule {schedule_id} to user {user_id}",
         ip_address=request.remote_addr or "",
     )
+    
+    # Invalidate cache
+    cache = get_cache()
+    if cache:
+        cache.delete(f"user_schedules_{user_id}")
+        cache.delete("all_schedules")
+        cache.delete("all_users")
+    
     return jsonify({"success": True})
 
 
@@ -765,6 +828,14 @@ def remove_user_schedule(user_id):
         details=f"Removed schedule {schedule_id} from user {user_id}",
         ip_address=request.remote_addr or "",
     )
+    
+    # Invalidate cache
+    cache = get_cache()
+    if cache:
+        cache.delete(f"user_schedules_{user_id}")
+        cache.delete("all_schedules")
+        cache.delete("all_users")
+    
     return jsonify({"success": True})
 
 
