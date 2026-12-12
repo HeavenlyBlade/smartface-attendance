@@ -755,51 +755,77 @@
         <input type="hidden" id="department" name="department" value="BSIT" required />
         <div class="invalid-feedback" id="department-error" role="alert"></div>
 
-        <!-- Assigned Schedule -->
+        <!-- Assigned Schedules (Multi-Select) -->
         <div class="form-group" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:0.85rem 1rem; margin-bottom:1rem; border-left:4px solid #D4AF37;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
-            <label style="font-weight:700; font-size:0.82rem; color:var(--color-navy); margin:0;" for="schedule-select">
-              Assigned Class / Shift Schedule
+            <label style="font-weight:700; font-size:0.82rem; color:var(--color-navy); margin:0;">
+              Assigned Class / Shift Schedules
             </label>
             <a href="{{ url_for('admin.schedules') }}" target="_blank" style="font-size:0.75rem; color:#b45309; text-decoration:underline; font-weight:600;">
               Schedule Maker &rarr;
             </a>
           </div>
-          <select id="schedule-select" name="schedule_id" class="form-control" style="margin-bottom:0.5rem;">
-            <option value="">-- Select a schedule --</option>
+          <div style="font-size:0.75rem; color:#64748b; margin-bottom:0.5rem;">
+            Select one or more schedules to assign to this user
+          </div>
+          <div id="schedule-checkboxes" style="max-height:200px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:4px; padding:0.5rem; background:#fff;">
             {% set student_scheds = schedules | selectattr('role', 'equalto', 'student') | selectattr('is_active') | list %}
             {% set faculty_scheds = schedules | selectattr('role', 'equalto', 'faculty') | selectattr('is_active') | list %}
             {% if student_scheds %}
-            <optgroup label="Student Schedules" id="optgroup-student">
+            <div class="schedule-group" data-role="student">
+              <div style="font-weight:600; font-size:0.75rem; color:#64748b; padding:0.25rem 0; text-transform:uppercase;">Student Schedules</div>
               {% for s in student_scheds %}
-              <option value="{{ s.id }}"
-                data-role="student"
-                data-start="{{ s.start_time }}"
-                data-end="{{ s.end_time }}"
-                data-grace="{{ s.grace_period_mins }}"
-                data-name="{{ s.name | e }}">
-                {{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}
-              </option>
+              <div class="form-check" style="padding:0.25rem 0;">
+                <input
+                  class="form-check-input schedule-checkbox"
+                  type="checkbox"
+                  id="sched-{{ s.id }}"
+                  value="{{ s.id }}"
+                  data-role="student"
+                  data-start="{{ s.start_time }}"
+                  data-end="{{ s.end_time }}"
+                  data-grace="{{ s.grace_period_mins }}"
+                  data-name="{{ s.name | e }}"
+                />
+                <label class="form-check-label" for="sched-{{ s.id }}" style="font-size:0.85rem;">
+                  {{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}
+                  <span style="color:#64748b; font-size:0.75rem;">
+                    &bull; {{ s.start_time[:5] }} - {{ s.end_time[:5] }}
+                  </span>
+                </label>
+              </div>
               {% endfor %}
-            </optgroup>
+            </div>
             {% endif %}
             {% if faculty_scheds %}
-            <optgroup label="Faculty / Staff Schedules" id="optgroup-faculty">
+            <div class="schedule-group" data-role="faculty" style="margin-top:0.75rem;">
+              <div style="font-weight:600; font-size:0.75rem; color:#64748b; padding:0.25rem 0; text-transform:uppercase;">Faculty / Staff Schedules</div>
               {% for s in faculty_scheds %}
-              <option value="{{ s.id }}"
-                data-role="faculty"
-                data-start="{{ s.start_time }}"
-                data-end="{{ s.end_time }}"
-                data-grace="{{ s.grace_period_mins }}"
-                data-name="{{ s.name | e }}">
-                {{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}
-              </option>
+              <div class="form-check" style="padding:0.25rem 0;">
+                <input
+                  class="form-check-input schedule-checkbox"
+                  type="checkbox"
+                  id="sched-{{ s.id }}"
+                  value="{{ s.id }}"
+                  data-role="faculty"
+                  data-start="{{ s.start_time }}"
+                  data-end="{{ s.end_time }}"
+                  data-grace="{{ s.grace_period_mins }}"
+                  data-name="{{ s.name | e }}"
+                />
+                <label class="form-check-label" for="sched-{{ s.id }}" style="font-size:0.85rem;">
+                  {{ s.name }}{% if s.department %} ({{ s.department }}){% endif %}
+                  <span style="color:#64748b; font-size:0.75rem;">
+                    &bull; {{ s.start_time[:5] }} - {{ s.end_time[:5] }}
+                  </span>
+                </label>
+              </div>
               {% endfor %}
-            </optgroup>
+            </div>
             {% endif %}
-          </select>
-          <div id="enroll-schedule-preview" style="font-size:0.84rem; color:#334155; line-height:1.4;">
-            Select a schedule above to see its times.
+          </div>
+          <div id="enroll-schedule-preview" style="font-size:0.84rem; color:#334155; line-height:1.4; margin-top:0.5rem; padding:0.5rem; background:#fffbeb; border-radius:4px; min-height:2rem;">
+            No schedules selected
           </div>
         </div>
 
@@ -885,6 +911,37 @@
       </div>
     </div>
   </div>
+
+  <!-- Model download progress modal — shown during first-time InsightFace model download -->
+  <div id="model-download-modal" role="dialog" aria-modal="true" aria-labelledby="download-modal-title"
+    style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.65);
+           align-items:center; justify-content:center;">
+    <div style="background:#fff; border-radius:16px; padding:2.5rem 2rem;
+                max-width:420px; width:90%; box-shadow:0 8px 32px rgba(0,0,0,0.25);
+                text-align:center;">
+      <div style="font-size:3rem; margin-bottom:1rem; animation:spin 2s linear infinite;">&#9881;</div>
+      <h2 id="download-modal-title" style="font-size:1.2rem; font-weight:700; margin-bottom:0.75rem; color:#1e293b;">
+        First-Time Setup
+      </h2>
+      <p style="font-size:0.95rem; color:#64748b; margin-bottom:1rem; line-height:1.6;">
+        Downloading AI face recognition model (~150 MB)...<br>
+        <strong>This may take 1-2 minutes.</strong>
+      </p>
+      <div style="width:100%; height:8px; background:#e2e8f0; border-radius:4px; overflow:hidden; margin-bottom:1rem;">
+        <div id="download-progress-bar" style="width:0%; height:100%; background:linear-gradient(90deg, #D4AF37, #FFD700); transition:width 0.3s ease;"></div>
+      </div>
+      <p style="font-size:0.8rem; color:#94a3b8; line-height:1.5;">
+        SmartFace uses InsightFace for high-accuracy recognition. The model will be cached after this download.
+      </p>
+    </div>
+  </div>
+
+  <style>
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+  </style>
 </div>{# /page-wrapper #}
 {% endblock %}
 
@@ -921,30 +978,62 @@
 
   function updateEnrollSchedulePreview() {
     var preview = document.getElementById('enroll-schedule-preview');
-    var sel = document.getElementById('schedule-select');
-    if (!preview || !sel) return;
-    var opt = sel.options[sel.selectedIndex];
-    if (!opt || !opt.value) {
-      preview.innerHTML = 'Select a schedule above to see its times.';
+    if (!preview) return;
+    
+    var checkboxes = document.querySelectorAll('.schedule-checkbox:checked');
+    if (checkboxes.length === 0) {
+      preview.innerHTML = 'No schedules selected';
       return;
     }
-    var start  = (opt.dataset.start  || '').substring(0, 5);
-    var end    = (opt.dataset.end    || '').substring(0, 5);
-    var grace  = opt.dataset.grace   || '15';
-    var name   = opt.dataset.name    || opt.text;
-    var role   = opt.dataset.role    || 'student';
-    var color  = role === 'faculty' ? '#6b21a8' : '#b45309';
-    preview.innerHTML = '<strong>' + name + '</strong> &bull; ' +
-      start + ' &ndash; ' + end +
-      ' <span style="color:' + color + ';font-weight:600;">(' + grace + 'm grace cutoff)</span>';
+    
+    var html = '<strong>' + checkboxes.length + ' schedule(s) selected:</strong><br>';
+    checkboxes.forEach(function(cb, idx) {
+      var start = (cb.dataset.start || '').substring(0, 5);
+      var end = (cb.dataset.end || '').substring(0, 5);
+      var grace = cb.dataset.grace || '15';
+      var name = cb.dataset.name || cb.nextElementSibling.textContent;
+      var role = cb.dataset.role || 'student';
+      var color = role === 'faculty' ? '#6b21a8' : '#b45309';
+      html += '<span style="font-size:0.8rem;">' + (idx + 1) + '. ' + name + ' &bull; ' +
+        start + ' - ' + end +
+        ' <span style="color:' + color + ';font-weight:600;">(' + grace + 'm grace)</span></span><br>';
+    });
+    preview.innerHTML = html;
+  }
+
+  function filterScheduleCheckboxes(role) {
+    var groups = document.querySelectorAll('.schedule-group');
+    groups.forEach(function(g) {
+      var groupRole = g.dataset.role || '';
+      if (role === 'student') {
+        g.style.display = groupRole === 'student' ? '' : 'none';
+      } else {
+        // faculty or admin — show faculty schedules
+        g.style.display = groupRole === 'faculty' ? '' : 'none';
+      }
+    });
+    // Uncheck all when role changes
+    document.querySelectorAll('.schedule-checkbox').forEach(function(cb) {
+      cb.checked = false;
+    });
+    updateEnrollSchedulePreview();
   }
 
   function filterScheduleDropdown(role) {
-    var sel = document.getElementById('schedule-select');
-    if (!sel) return;
-    var groups = sel.querySelectorAll('optgroup');
-    groups.forEach(function(g) {
-      var label = g.label || '';
+    // Legacy function - now just calls filterScheduleCheckboxes
+    filterScheduleCheckboxes(role);
+  }
+
+  // Wire up checkbox change events
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.schedule-checkbox').forEach(function(cb) {
+      cb.addEventListener('change', updateEnrollSchedulePreview);
+    });
+    // Apply initial role filter
+    var role = document.getElementById('role');
+    if (role) filterScheduleCheckboxes(role.value);
+  });
+el = g.label || '';
       if (role === 'student') {
         g.style.display = label.toLowerCase().indexOf('student') >= 0 ? '' : 'none';
       } else {
@@ -971,7 +1060,7 @@
       facultyGroup.style.display = '';
       deptHidden.value = document.getElementById('faculty-department-input').value.trim() || 'General Faculty';
     }
-    filterScheduleDropdown(role);
+    filterScheduleCheckboxes(role);
   }
 
   function syncStudentProgram(val) {
@@ -982,13 +1071,7 @@
     document.getElementById('department').value = val.trim();
   }
 
-  // Initial call on load
-  document.addEventListener('DOMContentLoaded', function() {
-    var sel = document.getElementById('schedule-select');
-    if (sel) sel.addEventListener('change', updateEnrollSchedulePreview);
-    // Apply initial role filter
-    var role = document.getElementById('role');
-    if (role) filterScheduleDropdown(role.value);
-  });
+  // Initial call on load - moved to DOMContentLoaded above
+
 </script>
 {% endblock %}
