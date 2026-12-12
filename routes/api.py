@@ -6,6 +6,7 @@ Endpoints
 POST /api/enroll        — Enroll a new user with face samples (admin only)
 GET  /api/live-feed     — Today's attendance records for dashboard polling
 POST /api/recognize     — Frame recognition pipeline
+GET  /api/model-status  — Check if InsightFace model is downloaded
 """
 
 import base64
@@ -13,7 +14,7 @@ import logging
 import os
 import secrets
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, jsonify, request, session, current_app
 from werkzeug.security import generate_password_hash
 
 import time
@@ -32,6 +33,30 @@ from services.face_service import (
 logger = logging.getLogger(__name__)
 
 api_bp = Blueprint("api", __name__)
+
+
+# ---------------------------------------------------------------------------
+# GET /api/model-status
+# ---------------------------------------------------------------------------
+
+@api_bp.route("/model-status", methods=["GET"])
+@role_required("admin")
+def model_status():
+    """
+    Check if InsightFace model is downloaded.
+    Returns {"downloaded": true/false}
+    """
+    import os
+    from pathlib import Path
+    
+    # Check for InsightFace buffalo_l model
+    home = Path.home()
+    model_path = home / ".insightface" / "models" / "buffalo_l"
+    
+    if model_path.exists() and any(model_path.iterdir()):
+        return jsonify({"downloaded": True}), 200
+    else:
+        return jsonify({"downloaded": False}), 200
 
 
 # ---------------------------------------------------------------------------
@@ -58,8 +83,20 @@ def enroll():
     department = str(data.get("department", "")).strip()
     role       = str(data.get("role",       "")).strip().lower()
     samples_b64: list = data.get("samples", [])
+    
+    # Support both schedule_id (legacy) and schedule_ids (new multi-select)
     schedule_id_raw = data.get("schedule_id")
-    schedule_id = int(schedule_id_raw) if schedule_id_raw is not None else None
+    schedule_ids_raw = data.get("schedule_ids", [])
+    
+    # Normalize to list
+    schedule_ids = []
+    if schedule_id_raw is not None:
+        schedule_ids.append(int(schedule_id_raw))
+    if isinstance(schedule_ids_raw, list):
+        schedule_ids.extend([int(sid) for sid in schedule_ids_raw if sid])
+    
+    # Deduplicate
+    schedule_ids = list(set(schedule_ids))
 
     missing = [f for f, v in [
         ("full_name", full_name), ("email", email), ("id_number", id_number),
@@ -74,15 +111,18 @@ def enroll():
     if not isinstance(samples_b64, list) or not (3 <= len(samples_b64) <= 5):
         return jsonify({"error": "Between 3 and 5 face samples are required."}), 400
 
-    # Validate schedule_id if provided
-    if schedule_id is not None:
-        sched_row = execute_query(
-            "SELECT id FROM schedules WHERE id = ? AND is_active = 1 LIMIT 1",
-            params=(schedule_id,),
-            fetchone=True,
+    # Validate all schedule_ids if provided
+    if schedule_ids:
+        placeholders = ','.join(['?'] * len(schedule_ids))
+        valid_scheds = execute_query(
+            f"SELECT id FROM schedules WHERE id IN ({placeholders}) AND is_active = 1",
+            params=tuple(schedule_ids),
+            fetchall=True,
         )
-        if not sched_row:
-            return jsonify({"error": f"Schedule ID {schedule_id} does not exist or is inactive."}), 400
+        valid_ids = {row['id'] for row in valid_scheds}
+        invalid_ids = set(schedule_ids) - valid_ids
+        if invalid_ids:
+            return jsonify({"error": f"Schedule ID(s) {', '.join(map(str, invalid_ids))} do not exist or are inactive."}), 400
 
     # 3. Decode base64 samples → raw JPEG bytes
     raw_samples: list = []
@@ -138,14 +178,14 @@ def enroll():
     try:
         conn = get_connection()
 
-        # Step A: INSERT users row
+        # Step A: INSERT users row (without schedule_id in users table)
         try:
             cursor = conn.cursor()
             cursor.execute(
                 "INSERT INTO users "
-                "(full_name, email, password_hash, role, id_number, department, consent_given, schedule_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (full_name, email, password_hash, role, id_number, department, 1, schedule_id),
+                "(full_name, email, password_hash, role, id_number, department, consent_given) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (full_name, email, password_hash, role, id_number, department, 1),
             )
             new_user_id = cursor.lastrowid
             if not new_user_id:
@@ -155,6 +195,20 @@ def enroll():
             logger.error("enroll: failed to insert users row: %s", exc)
             conn.rollback()
             return jsonify({"error": "Failed at step: creating user record."}), 500
+        
+        # Step A.5: INSERT user_schedules rows for multi-schedule assignment
+        if schedule_ids:
+            try:
+                schedule_rows = [(new_user_id, sid) for sid in schedule_ids]
+                cursor.executemany(
+                    "INSERT INTO user_schedules (user_id, schedule_id) VALUES (?, ?)",
+                    schedule_rows
+                )
+                logger.info("enroll: assigned %d schedule(s) to user_id=%s", len(schedule_ids), new_user_id)
+            except Exception as exc:
+                logger.error("enroll: failed to assign schedules: %s", exc)
+                conn.rollback()
+                return jsonify({"error": "Failed at step: assigning schedules."}), 500
 
         # Step B: INSERT face_encodings BLOBs
         try:
@@ -250,6 +304,14 @@ def enroll():
         reload_known_faces()
     except Exception as exc:
         logger.error("enroll: reload_known_faces() failed after enrollment: %s", exc)
+    
+    # Invalidate users cache
+    cache = getattr(current_app, 'cache', None)
+    if cache:
+        cache.delete("all_users")
+        # Also invalidate schedule-specific user caches if needed
+        for sid in schedule_ids:
+            cache.delete(f"user_schedules_{new_user_id}")
 
     return jsonify({
         "success": True,
