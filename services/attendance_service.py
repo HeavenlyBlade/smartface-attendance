@@ -150,15 +150,30 @@ def log_attendance(user_id: int, confidence: float, scanner_id: str = "Main Kios
 
     # ------------------------------------------------------------------
     # Guard 2: DB write — INSERT … ON CONFLICT (user_id, date) DO UPDATE
+    # 5-minute cooldown: time_out only sets if NULL AND 5+ minutes elapsed
+    # Once time_out is set, it's locked permanently (all subsequent scans ignored)
     # ------------------------------------------------------------------
     sql = (
         "INSERT INTO attendance (user_id, date, time_in, status, confidence, "
         "                        schedule_id, late_minutes, late_reason, scanner_id) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT (user_id, date) DO UPDATE SET "
-        "time_out = EXCLUDED.time_in, "
-        "confidence = EXCLUDED.confidence, "
-        "scanner_id = EXCLUDED.scanner_id "
+        "time_out = CASE "
+        "  WHEN attendance.time_out IS NULL "
+        "       AND (strftime('%s', EXCLUDED.time_in) - strftime('%s', attendance.time_in)) >= 300 "
+        "  THEN EXCLUDED.time_in "
+        "  ELSE attendance.time_out "
+        "END, "
+        "confidence = CASE "
+        "  WHEN attendance.time_out IS NULL "
+        "  THEN EXCLUDED.confidence "
+        "  ELSE attendance.confidence "
+        "END, "
+        "scanner_id = CASE "
+        "  WHEN attendance.time_out IS NULL "
+        "  THEN EXCLUDED.scanner_id "
+        "  ELSE attendance.scanner_id "
+        "END "
         "-- time_in, status, late_minutes, late_reason are locked from first scan"
     )
     params = (
