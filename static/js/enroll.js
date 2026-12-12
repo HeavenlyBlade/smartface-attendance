@@ -539,11 +539,6 @@
    * Perform the actual enrollment API call.
    */
   function performEnrollment() {
-
-  /**
-   * Perform the actual enrollment API call.
-   */
-  function performEnrollment() {
     // ---- Build payload ----
     var fullName   = document.getElementById('full-name').value.trim();
     var email      = document.getElementById('email').value.trim();
