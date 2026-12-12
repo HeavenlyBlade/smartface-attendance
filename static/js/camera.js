@@ -178,6 +178,10 @@
   function updateFaceStatus(faces) {
     if (!faceStatus) return;
     faceStatus.style.display = (!faces || !faces.length) ? '' : 'none';
+    // Reset to default text when shown again (in case it was modified)
+    if ((!faces || !faces.length) && faceStatus.textContent !== 'No face detected') {
+      faceStatus.textContent = 'No face detected';
+    }
   }
 
   /* -----------------------------------------------------------------------
@@ -312,12 +316,17 @@
       
       // Update face status text with performance hint on slow detection
       if (roundTrip > 1000) {
-        if (faceStatus) {
-          faceStatus.textContent = 'Waiting for face... (server slow: ' + roundTrip.toFixed(0) + 'ms)';
+        if (kioskIdleText) {
+          kioskIdleText.textContent = 'Waiting for face… (server slow: ' + roundTrip.toFixed(0) + 'ms)';
         }
       }
       
       var faces = (data && Array.isArray(data.faces)) ? data.faces : [];
+      
+      // Reset idle text to default when face is detected
+      if (kioskIdleText && faces && faces.length > 0) {
+        kioskIdleText.textContent = 'Waiting for face…';
+      }
 
       if (faces.length > 0) {
         var face = null;
