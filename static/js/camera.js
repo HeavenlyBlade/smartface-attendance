@@ -294,7 +294,11 @@
     fetch(RECOGNIZE_URL, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ image: b64, scanner_id: scannerId }),
+      body:    JSON.stringify({ 
+        image: b64, 
+        scanner_id: scannerId,
+        mode: window.KIOSK_MODE || 'check_in'
+      }),
       signal:  signal
     })
     .then(function(r) { return r.json(); })
@@ -387,6 +391,11 @@
       updateFaceStatus(faces);
       updateStatusBar(faces);
       triggerAudioCue(faces);
+
+      // Refresh student list after successful attendance
+      if (faces && faces.length > 0 && window.refreshStudentList) {
+        window.refreshStudentList();
+      }
 
       processing = false;
       scheduleNextTick(CAPTURE_INTERVAL_MS);

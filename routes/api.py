@@ -418,7 +418,11 @@ def recognize():
             continue
 
         confidence = face.get("confidence")
-        result = attendance_service.log_attendance(uid, confidence, scanner_id=scanner_id)
+        
+        # Extract mode parameter (auto, check_in, check_out)
+        mode = data.get('mode', 'auto')
+        
+        result = attendance_service.log_attendance(uid, confidence, scanner_id=scanner_id, mode=mode)
 
         if result.get("reason") == "db_error":
             logger.error(
@@ -468,3 +472,60 @@ def recognize():
         logger.info("recognize: total=%.3fs (recognition=%.3fs, db=%.3fs)", t_total, t_recognition, t_db)
 
     return jsonify({"faces": faces}), 200
+
+
+# ---------------------------------------------------------------------------
+# GET /api/kiosk/students?schedule_id=<id>
+# ---------------------------------------------------------------------------
+
+@api_bp.route("/kiosk/students", methods=["GET"])
+@role_required("admin", "faculty")
+def get_kiosk_students():
+    """
+    Fetch student list for a specific schedule with today's attendance status.
+    Required for kiosk sidebar display.
+    """
+    schedule_id = request.args.get('schedule_id', type=int)
+    
+    if not schedule_id:
+        return jsonify({"error": "schedule_id parameter required"}), 400
+    
+    from datetime import date
+    today = date.today()
+    
+    try:
+        # Query students enrolled in this schedule with their attendance status
+        sql = """
+            SELECT 
+                u.id as user_id,
+                u.full_name,
+                u.id_number,
+                a.time_in,
+                a.time_out,
+                a.status
+            FROM user_schedules us
+            JOIN users u ON us.user_id = u.id
+            LEFT JOIN attendance a ON a.user_id = u.id AND a.date = ?
+            WHERE us.schedule_id = ?
+            ORDER BY u.full_name ASC
+        """
+        
+        rows = execute_query(sql, params=(today, schedule_id), fetchall=True)
+        
+        students = []
+        for row in rows:
+            students.append({
+                "user_id": row[0],
+                "full_name": row[1],
+                "id_number": row[2],
+                "time_in": row[3],
+                "time_out": row[4],
+                "status": row[5] or "absent"
+            })
+        
+        return jsonify({"students": students})
+        
+    except Exception as exc:
+        logger.error("get_kiosk_students: error fetching students: %s", exc)
+        return jsonify({"error": "Failed to fetch student list"}), 500
+

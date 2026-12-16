@@ -108,9 +108,18 @@ def _determine_status(time_in: datetime, user_id: int = None) -> str:
 # ---------------------------------------------------------------------------
 
 
-def log_attendance(user_id: int, confidence: float, scanner_id: str = "Main Kiosk") -> dict:
+def log_attendance(user_id: int, confidence: float, scanner_id: str = "Main Kiosk", mode: str = "auto") -> dict:
     """
     Attempt to log (or update) an attendance record for user_id.
+    
+    Args:
+        user_id: User identifier
+        confidence: Recognition confidence score
+        scanner_id: Scanner station identifier
+        mode: "auto" (default), "check_in", or "check_out"
+              - auto: Original behavior (time_in first, time_out after 5 mins)
+              - check_in: Force time_in update (respects debounce only)
+              - check_out: Force time_out (requires time_in + 5 min gap)
     """
     # ------------------------------------------------------------------
     # Guard 1: Debounce
@@ -149,44 +158,91 @@ def log_attendance(user_id: int, confidence: float, scanner_id: str = "Main Kios
         late_reason = ""
 
     # ------------------------------------------------------------------
-    # Guard 2: DB write — INSERT … ON CONFLICT (user_id, date) DO UPDATE
-    # 5-minute cooldown: time_out only sets if NULL AND 5+ minutes elapsed
-    # Once time_out is set, it's locked permanently (all subsequent scans ignored)
+    # Guard 2: DB write with mode support
     # ------------------------------------------------------------------
-    sql = (
-        "INSERT INTO attendance (user_id, date, time_in, status, confidence, "
-        "                        schedule_id, late_minutes, late_reason, scanner_id) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-        "ON CONFLICT (user_id, date) DO UPDATE SET "
-        "time_out = CASE "
-        "  WHEN attendance.time_out IS NULL "
-        "       AND (strftime('%s', EXCLUDED.time_in) - strftime('%s', attendance.time_in)) >= 300 "
-        "  THEN EXCLUDED.time_in "
-        "  ELSE attendance.time_out "
-        "END, "
-        "confidence = CASE "
-        "  WHEN attendance.time_out IS NULL "
-        "  THEN EXCLUDED.confidence "
-        "  ELSE attendance.confidence "
-        "END, "
-        "scanner_id = CASE "
-        "  WHEN attendance.time_out IS NULL "
-        "  THEN EXCLUDED.scanner_id "
-        "  ELSE attendance.scanner_id "
-        "END "
-        "-- time_in, status, late_minutes, late_reason are locked from first scan"
-    )
-    params = (
-        user_id,
-        today,
-        time_in_str,
-        status,
-        confidence,
-        schedule_id,
-        late_minutes,
-        late_reason,
-        scanner_id or "Main Kiosk",
-    )
+    
+    # Mode-specific validation
+    if mode == "check_out":
+        # Check if time_in exists and 5 minutes have elapsed
+        existing = execute_query(
+            "SELECT time_in FROM attendance WHERE user_id = ? AND date = ?",
+            params=(user_id, today),
+            fetchone=True
+        )
+        if not existing or not existing[0]:
+            logger.debug("log_attendance: check_out mode but no time_in exists for user_id=%d", user_id)
+            return {"logged": False, "reason": "no_time_in"}
+        
+        # Check 5-minute gap
+        from datetime import datetime
+        time_in_dt = datetime.strptime(f"{today} {existing[0]}", "%Y-%m-%d %H:%M:%S")
+        elapsed_seconds = (now - time_in_dt).total_seconds()
+        if elapsed_seconds < 300:
+            logger.debug("log_attendance: check_out too soon (%.1fs elapsed) for user_id=%d", elapsed_seconds, user_id)
+            return {"logged": False, "reason": "check_out_too_soon", "elapsed": elapsed_seconds}
+    
+    # Build SQL based on mode
+    if mode == "check_in":
+        # Force time_in update (respects debounce only)
+        sql = (
+            "INSERT INTO attendance (user_id, date, time_in, status, confidence, "
+            "                        schedule_id, late_minutes, late_reason, scanner_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (user_id, date) DO UPDATE SET "
+            "time_in = EXCLUDED.time_in, "
+            "status = EXCLUDED.status, "
+            "confidence = EXCLUDED.confidence, "
+            "schedule_id = EXCLUDED.schedule_id, "
+            "late_minutes = EXCLUDED.late_minutes, "
+            "late_reason = EXCLUDED.late_reason, "
+            "scanner_id = EXCLUDED.scanner_id"
+        )
+    elif mode == "check_out":
+        # Force time_out update only
+        sql = (
+            "UPDATE attendance SET time_out = ?, scanner_id = ? "
+            "WHERE user_id = ? AND date = ?"
+        )
+        params = (time_in_str, scanner_id or "Main Kiosk", user_id, today)
+    else:
+        # mode == "auto": Original automatic behavior
+        sql = (
+            "INSERT INTO attendance (user_id, date, time_in, status, confidence, "
+            "                        schedule_id, late_minutes, late_reason, scanner_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (user_id, date) DO UPDATE SET "
+            "time_out = CASE "
+            "  WHEN attendance.time_out IS NULL "
+            "       AND (strftime('%s', EXCLUDED.time_in) - strftime('%s', attendance.time_in)) >= 300 "
+            "  THEN EXCLUDED.time_in "
+            "  ELSE attendance.time_out "
+            "END, "
+            "confidence = CASE "
+            "  WHEN attendance.time_out IS NULL "
+            "  THEN EXCLUDED.confidence "
+            "  ELSE attendance.confidence "
+            "END, "
+            "scanner_id = CASE "
+            "  WHEN attendance.time_out IS NULL "
+            "  THEN EXCLUDED.scanner_id "
+            "  ELSE attendance.scanner_id "
+            "END "
+            "-- time_in, status, late_minutes, late_reason are locked from first scan"
+        )
+    
+    # Set params for INSERT modes
+    if mode != "check_out":
+        params = (
+            user_id,
+            today,
+            time_in_str,
+            status,
+            confidence,
+            schedule_id,
+            late_minutes,
+            late_reason,
+            scanner_id or "Main Kiosk",
+        )
 
     try:
         execute_query(sql, params=params, commit=True)
