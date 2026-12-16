@@ -18,10 +18,10 @@
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  function statusBadge(status) {
+  function statusBadge(status, lateMinutes) {
     var map = {
       present: ['status-present', '&#9679; Present'],
-      late:    ['status-late',    '&#9680; Late'],
+      late:    ['status-late',    '&#9680; Late' + (lateMinutes ? ' (' + lateMinutes + ' min)' : '')],
       absent:  ['status-absent',  '&#9675; Absent'],
       manual:  ['status-manual',  '&#9998; Manual'],
     };
@@ -58,7 +58,7 @@
         + '<td style="display:none">' + esc(r.id_number) + '</td>'
         + '<td>' + (esc(r.time_in)  || '&mdash;') + '</td>'
         + '<td>' + (esc(r.time_out) || '&mdash;') + '</td>'
-        + '<td>' + statusBadge(r.status) + '</td>'
+        + '<td>' + statusBadge(r.status, r.late_minutes) + '</td>'
         + '<td>' + confBar(r.confidence) + '</td>'
         + '</tr>';
     }).join('');

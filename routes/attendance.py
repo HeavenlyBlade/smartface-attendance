@@ -76,19 +76,27 @@ def dashboard():
         else:
             records = get_today_records()
         
-        present_count = (execute_query(
-            "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='present'",
-            params=(today,), fetchone=True) or {}).get("cnt", 0)
+        # Compute summary counts — filtered when schedule_id is provided
+        if schedule_id:
+            # Count from filtered records list
+            present_count = sum(1 for r in records if r.get('status') == 'present')
+            late_count = sum(1 for r in records if r.get('status') == 'late')
+            absent_count = sum(1 for r in records if r.get('status') == 'absent')
+        else:
+            # Global counts for "All Classes" view
+            present_count = (execute_query(
+                "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='present'",
+                params=(today,), fetchone=True) or {}).get("cnt", 0)
 
-        late_count = (execute_query(
-            "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='late'",
-            params=(today,), fetchone=True) or {}).get("cnt", 0)
+            late_count = (execute_query(
+                "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='late'",
+                params=(today,), fetchone=True) or {}).get("cnt", 0)
 
-        total_users = (execute_query(
-            "SELECT COUNT(*) AS cnt FROM users WHERE is_active=1",
-            fetchone=True) or {}).get("cnt", 0)
+            total_users = (execute_query(
+                "SELECT COUNT(*) AS cnt FROM users WHERE is_active=1",
+                fetchone=True) or {}).get("cnt", 0)
 
-        absent_count = max(0, int(total_users) - int(present_count) - int(late_count))
+            absent_count = max(0, int(total_users) - int(present_count) - int(late_count))
 
         # Chart data — last 7 days attendance trend
         chart_labels = []
@@ -98,12 +106,28 @@ def dashboard():
         for i in range(6, -1, -1):
             d = (date_type.today() - timedelta(days=i)).isoformat()
             chart_labels.append(d[5:])  # MM-DD
-            p = (execute_query(
-                "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='present'",
-                params=(d,), fetchone=True) or {}).get("cnt", 0)
-            l = (execute_query(
-                "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='late'",
-                params=(d,), fetchone=True) or {}).get("cnt", 0)
+            
+            if schedule_id:
+                # Count only students in selected schedule
+                p = (execute_query(
+                    "SELECT COUNT(*) AS cnt FROM attendance a "
+                    "JOIN user_schedules us ON a.user_id = us.user_id "
+                    "WHERE a.date=? AND a.status='present' AND us.schedule_id=?",
+                    params=(d, schedule_id), fetchone=True) or {}).get("cnt", 0)
+                l = (execute_query(
+                    "SELECT COUNT(*) AS cnt FROM attendance a "
+                    "JOIN user_schedules us ON a.user_id = us.user_id "
+                    "WHERE a.date=? AND a.status='late' AND us.schedule_id=?",
+                    params=(d, schedule_id), fetchone=True) or {}).get("cnt", 0)
+            else:
+                # Global count for "All Classes" view
+                p = (execute_query(
+                    "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='present'",
+                    params=(d,), fetchone=True) or {}).get("cnt", 0)
+                l = (execute_query(
+                    "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='late'",
+                    params=(d,), fetchone=True) or {}).get("cnt", 0)
+            
             chart_present.append(int(p))
             chart_late.append(int(l))
 

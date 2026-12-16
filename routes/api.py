@@ -355,6 +355,7 @@ def live_feed():
                 "time_out":   str(r["time_out"]) if r.get("time_out") else None,
                 "status":     r.get("status"),
                 "confidence": r.get("confidence"),
+                "late_minutes": r.get("late_minutes"),
                 "scanner_id": r.get("scanner_id") or "Main Kiosk",
             })
         return jsonify({"faces": safe}), 200
