@@ -193,125 +193,134 @@ def dashboard():
 
 
 # ---------------------------------------------------------------------------
-# Reports  (Task 4.3 — Requirements 8.1, 8.2, 8.3)
+# Reports  (Phase 4: Advanced Reports — Student Summary Aggregations)
 # ---------------------------------------------------------------------------
 
 @attendance_bp.route("/reports")
 @role_required("admin", "faculty")
 def reports():
     """
-    GET /reports — filter controls + paginated attendance table.
+    GET /reports — Advanced attendance summary report with aggregations.
+    Shows summary per student: total present, late, absent, attendance %, avg late minutes.
     """
+    # Get filters
+    schedule_id = request.args.get("schedule_id", type=int)
     start_date = request.args.get("start_date", "").strip()
-    end_date   = request.args.get("end_date",   "").strip()
-    role       = request.args.get("role",        "").strip()
-    department = request.args.get("department",  "").strip()[:100]
+    end_date = request.args.get("end_date", "").strip()
+    search = request.args.get("search", "").strip()
+    quick_filter = request.args.get("filter", "all").strip()
+
+    # Default date range: last 30 days if not specified
+    if not start_date:
+        start_date = (date_type.today() - timedelta(days=30)).isoformat()
+    if not end_date:
+        end_date = date_type.today().isoformat()
 
     filter_error = None
-
-    # Server-side date validation (mirrors client-side check — Req 8.3)
     if start_date and end_date and start_date > end_date:
         filter_error = "Start date cannot be after end date."
 
+    # Get schedules for dropdown
+    schedules = []
     try:
-        page = max(1, int(request.args.get("page", 1)))
-    except (ValueError, TypeError):
-        page = 1
+        if session.get('role') == 'faculty':
+            from models.schedule import get_faculty_schedules
+            schedules = get_faculty_schedules(session['user_id'])
+        else:
+            from models.schedule import get_all_schedules
+            all_scheds = get_all_schedules(only_active=True)
+            schedules = [s for s in all_scheds if s.get('role') == 'student']
+    except Exception as exc:
+        logger.error("reports schedules load error — %s", exc)
 
-    records = []
-    total = pages = 0
-
+    summary_records = []
+    
     if not filter_error:
-        filters = {
-            "start_date": start_date or None,
-            "end_date":   end_date   or None,
-            "role":       role       or None,
-            "department": department or None,
-            "page":       page,
-            "per_page":   50,
-        }
         try:
-            result = get_records(filters)
-            records = result["records"]
-            total   = result["total"]
-            pages   = result["pages"]
+            from models.attendance import get_attendance_summary
+            summary_records = get_attendance_summary(
+                schedule_id=schedule_id,
+                start_date=start_date,
+                end_date=end_date,
+                search=search,
+                quick_filter=quick_filter
+            )
         except Exception as exc:
             logger.error("reports: DB error — %s", exc)
-            filter_error = "Database error — could not load records."
+            filter_error = "Database error — could not load summary."
 
     return render_template(
         "reports.html",
-        records=records,
-        total=total,
-        pages=pages,
-        current_page=page,
+        summary_records=summary_records,
+        schedules=schedules,
+        selected_schedule=schedule_id,
         start_date=start_date,
         end_date=end_date,
-        role=role,
-        department=department,
+        search=search,
+        quick_filter=quick_filter,
         filter_error=filter_error,
     )
 
 
 # ---------------------------------------------------------------------------
-# Reports CSV Export  (Task 4.4 — Requirements 8.4, 8.5, 8.6)
+# Reports CSV Export  (Phase 4: Export Summary Data)
 # ---------------------------------------------------------------------------
 
 @attendance_bp.route("/reports/export")
 @role_required("admin", "faculty")
 def reports_export():
     """
-    GET /reports/export — download all matching records as CSV.
+    GET /reports/export — download summary report as CSV.
     """
+    schedule_id = request.args.get("schedule_id", type=int)
     start_date = request.args.get("start_date", "").strip()
-    end_date   = request.args.get("end_date",   "").strip()
-    role       = request.args.get("role",        "").strip()
-    department = request.args.get("department",  "").strip()[:100]
+    end_date = request.args.get("end_date", "").strip()
+    search = request.args.get("search", "").strip()
+    quick_filter = request.args.get("filter", "all").strip()
 
-    # Validate date range (Req 8.6)
+    # Default date range
+    if not start_date:
+        start_date = (date_type.today() - timedelta(days=30)).isoformat()
+    if not end_date:
+        end_date = date_type.today().isoformat()
+
+    # Validate date range
     if start_date and end_date and start_date > end_date:
         return jsonify({"error": "Start date cannot be after end date."}), 400
 
-    # Validate role value (Req 8.6)
-    valid_roles = {"", "admin", "faculty", "student"}
-    if role not in valid_roles:
-        return jsonify({"error": f"Unrecognized role: {role}"}), 400
-
     try:
-        result = get_records({
-            "start_date": start_date or None,
-            "end_date":   end_date   or None,
-            "role":       role       or None,
-            "department": department or None,
-            "page": 1, "per_page": 100000,   # export all matching rows
-        })
-        records = result["records"]
+        from models.attendance import get_attendance_summary
+        summary_records = get_attendance_summary(
+            schedule_id=schedule_id,
+            start_date=start_date,
+            end_date=end_date,
+            search=search,
+            quick_filter=quick_filter
+        )
     except Exception as exc:
         logger.error("reports_export: DB error — %s", exc)
         return jsonify({"error": "Database error."}), 503
 
-    # Build CSV in memory (Req 8.4 — exact column order)
+    # Build CSV in memory
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "full_name", "id_number", "department", "role",
-        "date", "time_in", "time_out", "status", "confidence",
+        "Name", "ID Number", "Total Present", "Total Late", "Total Absent",
+        "Attendance %", "Avg Late Minutes"
     ])
-    for r in records:
+    for r in summary_records:
         writer.writerow([
             r.get("full_name", ""),
             r.get("id_number", ""),
-            r.get("department", ""),
-            r.get("role", ""),
-            r.get("date", ""),
-            str(r.get("time_in",  "") or ""),
-            str(r.get("time_out", "") or ""),
-            r.get("status", ""),
-            r.get("confidence", ""),
+            r.get("total_present", 0),
+            r.get("total_late", 0),
+            r.get("total_absent", 0),
+            f"{r.get('attendance_percentage', 0):.1f}",
+            f"{r.get('avg_late_minutes', 0):.1f}" if r.get("avg_late_minutes") else "0.0",
         ])
 
     output.seek(0)
-    filename = f"attendance_{date_type.today().isoformat()}.csv"
+    filename = f"attendance_report_{date_type.today().isoformat()}.csv"
     return Response(
         output.getvalue(),
         mimetype="text/csv",

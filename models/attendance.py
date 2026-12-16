@@ -233,3 +233,105 @@ def manual_override(
         "manual_override: user_id=%d date=%s status=%s admin_id=%d",
         user_id, date, status, admin_id,
     )
+
+
+def get_attendance_summary(
+    schedule_id: int = None,
+    start_date: str = None,
+    end_date: str = None,
+    search: str = None,
+    quick_filter: str = "all",
+) -> list:
+    """
+    Get aggregated attendance summary per student.
+    Returns list of dicts with: full_name, id_number, total_present, total_late,
+    total_absent, attendance_percentage, avg_late_minutes.
+    """
+    conditions = ["u.role='student'", "u.is_active=1"]
+    params = []
+
+    # Schedule filter
+    schedule_join = ""
+    if schedule_id:
+        schedule_join = "JOIN user_schedules us ON u.id = us.user_id"
+        conditions.append("us.schedule_id = ?")
+        params.append(schedule_id)
+
+    # Date range filter
+    date_condition = ""
+    if start_date:
+        date_condition = " AND a.date >= ?"
+        params.append(start_date)
+    if end_date:
+        date_condition += " AND a.date <= ?"
+        params.append(end_date)
+
+    # Search filter
+    if search:
+        conditions.append("(u.full_name LIKE ? OR u.id_number LIKE ?)")
+        search_param = f"%{search}%"
+        params.extend([search_param, search_param])
+
+    where_clause = "WHERE " + " AND ".join(conditions)
+
+    # Main query: aggregate attendance by user
+    sql = f"""
+    SELECT 
+        u.id,
+        u.full_name, 
+        u.id_number,
+        COUNT(CASE WHEN a.status='present' THEN 1 END) as total_present,
+        COUNT(CASE WHEN a.status='late' THEN 1 END) as total_late,
+        COUNT(CASE WHEN a.status='absent' THEN 1 END) as total_absent,
+        AVG(CASE WHEN a.late_minutes > 0 THEN a.late_minutes END) as avg_late_minutes
+    FROM users u
+    {schedule_join}
+    LEFT JOIN attendance a ON u.id = a.user_id{date_condition}
+    {where_clause}
+    GROUP BY u.id, u.full_name, u.id_number
+    """
+
+    # Apply quick filters using HAVING
+    if quick_filter == "consistently_present":
+        sql += " HAVING (CAST(total_present AS FLOAT) / NULLIF(total_present + total_late + total_absent, 0)) >= 0.95"
+    elif quick_filter == "frequently_late":
+        sql += " HAVING total_late >= 3"
+    elif quick_filter == "frequently_absent":
+        sql += " HAVING total_absent >= 5"
+
+    sql += " ORDER BY u.full_name ASC"
+
+    rows = execute_query(sql, params=tuple(params), fetchall=True) or []
+
+    # Calculate attendance percentage for each record
+    results = []
+    for r in rows:
+        total_present = int(r.get("total_present") or 0)
+        total_late = int(r.get("total_late") or 0)
+        total_absent = int(r.get("total_absent") or 0)
+        total_days = total_present + total_late + total_absent
+
+        if total_days > 0:
+            attendance_pct = (total_present / total_days) * 100
+        else:
+            attendance_pct = 0.0
+
+        avg_late_mins = r.get("avg_late_minutes")
+        if avg_late_mins is not None:
+            avg_late_mins = round(float(avg_late_mins), 1)
+        else:
+            avg_late_mins = 0.0
+
+        results.append({
+            "id": r.get("id"),
+            "full_name": r.get("full_name"),
+            "id_number": r.get("id_number"),
+            "total_present": total_present,
+            "total_late": total_late,
+            "total_absent": total_absent,
+            "attendance_percentage": round(attendance_pct, 1),
+            "avg_late_minutes": avg_late_mins,
+        })
+
+    logger.debug("get_attendance_summary: %d students returned", len(results))
+    return results
