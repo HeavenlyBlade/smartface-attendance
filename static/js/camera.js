@@ -42,11 +42,8 @@
   var lastFailAudioTime    = 0;
 
   /* Bounding box state -- updated by server, drawn every rAF frame */
-  var lastBox      = null;   // {top, right, bottom, left, frameW, frameH}
-  var lastBoxLabel = '';
-  var lastBoxColor = '';
-  var lastBoxTime  = 0;
-  var BOX_TIMEOUT_MS = 2200;
+  var activeFaces = [];  // Array of {box, label, color, userId, timestamp}
+  var BOX_TIMEOUT_MS = 1000;  // Reduce to 1s (box fades if no update)
 
   /* -----------------------------------------------------------------------
      Canvas helpers
@@ -61,7 +58,7 @@
   }
 
   /* -----------------------------------------------------------------------
-     drawBox -- clear canvas and redraw bounding box + label every rAF frame
+     drawBox -- clear canvas and redraw all bounding boxes + labels every rAF frame
   ----------------------------------------------------------------------- */
   function drawBox() {
     requestAnimationFrame(drawBox);
@@ -70,69 +67,74 @@
     syncCanvasSize();
     overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
 
-    if (lastBox === null || (Date.now() - lastBoxTime) >= BOX_TIMEOUT_MS) return;
+    var now = Date.now();
 
-    var fw = lastBox.frameW || video.videoWidth || 640;
-    var fh = lastBox.frameH || video.videoHeight || 480;
-    var scaleX = overlayCanvas.width  / fw;
-    var scaleY = overlayCanvas.height / fh;
+    // Draw all active faces
+    activeFaces.forEach(function(faceData) {
+      if ((now - faceData.timestamp) >= BOX_TIMEOUT_MS) return;
 
-    var pad = 12;
-    /* Mirror x to match CSS scaleX(-1) on video */
-    var rawL = lastBox.left  * scaleX;
-    var rawR = lastBox.right * scaleX;
-    var x    = overlayCanvas.width - rawR - pad;
-    var y    = lastBox.top * scaleY - pad;
-    var w    = (rawR - rawL) + pad * 2;
-    var h    = (lastBox.bottom - lastBox.top) * scaleY + pad * 2;
+      var fw = faceData.box.frameW || video.videoWidth || 640;
+      var fh = faceData.box.frameH || video.videoHeight || 480;
+      var scaleX = overlayCanvas.width  / fw;
+      var scaleY = overlayCanvas.height / fh;
 
-    /* Smooth rounded box stroke */
-    overlayCtx.save();
-    overlayCtx.strokeStyle = lastBoxColor;
-    overlayCtx.lineWidth   = 3;
-    overlayCtx.shadowColor = lastBoxColor;
-    overlayCtx.shadowBlur  = 8;
+      var pad = 12;
+      /* Mirror x to match CSS scaleX(-1) on video */
+      var rawL = faceData.box.left  * scaleX;
+      var rawR = faceData.box.right * scaleX;
+      var x    = overlayCanvas.width - rawR - pad;
+      var y    = faceData.box.top * scaleY - pad;
+      var w    = (rawR - rawL) + pad * 2;
+      var h    = (faceData.box.bottom - faceData.box.top) * scaleY + pad * 2;
 
-    if (overlayCtx.roundRect) {
-      overlayCtx.beginPath();
-      overlayCtx.roundRect(x, y, w, h, 8);
-      overlayCtx.stroke();
-    } else {
-      overlayCtx.strokeRect(x, y, w, h);
-    }
-    overlayCtx.restore();
-
-    /* Label -- drawn in unmirrored coords for crystal clarity */
-    if (lastBoxLabel) {
+      /* Smooth rounded box stroke */
       overlayCtx.save();
-      overlayCtx.font         = 'bold 16px Inter, system-ui, -apple-system, sans-serif';
-      overlayCtx.textBaseline = 'middle';
-      overlayCtx.textAlign    = 'left';
-
-      var lx = Math.max(x, 4);
-      var ly = Math.max(y - 18, 16);
-      var tm = overlayCtx.measureText(lastBoxLabel);
-      var bgW = tm.width + 16;
-      var bgH = 26;
-
-      overlayCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      overlayCtx.strokeStyle = lastBoxColor;
-      overlayCtx.lineWidth = 1.5;
+      overlayCtx.strokeStyle = faceData.color;
+      overlayCtx.lineWidth   = 3;
+      overlayCtx.shadowColor = faceData.color;
+      overlayCtx.shadowBlur  = 8;
 
       if (overlayCtx.roundRect) {
         overlayCtx.beginPath();
-        overlayCtx.roundRect(lx, ly - bgH / 2, bgW, bgH, 6);
-        overlayCtx.fill();
+        overlayCtx.roundRect(x, y, w, h, 8);
         overlayCtx.stroke();
       } else {
-        overlayCtx.fillRect(lx, ly - bgH / 2, bgW, bgH);
-        overlayCtx.strokeRect(lx, ly - bgH / 2, bgW, bgH);
+        overlayCtx.strokeRect(x, y, w, h);
       }
-
-      overlayCtx.fillStyle = '#ffffff';
-      overlayCtx.fillText(lastBoxLabel, lx + 8, ly);
       overlayCtx.restore();
-    }
+
+      /* Label -- drawn in unmirrored coords for crystal clarity */
+      if (faceData.label) {
+        overlayCtx.save();
+        overlayCtx.font         = 'bold 16px Inter, system-ui, -apple-system, sans-serif';
+        overlayCtx.textBaseline = 'middle';
+        overlayCtx.textAlign    = 'left';
+
+        var lx = Math.max(x, 4);
+        var ly = Math.max(y - 18, 16);
+        var tm = overlayCtx.measureText(faceData.label);
+        var bgW = tm.width + 16;
+        var bgH = 26;
+
+        overlayCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        overlayCtx.strokeStyle = faceData.color;
+        overlayCtx.lineWidth = 1.5;
+
+        if (overlayCtx.roundRect) {
+          overlayCtx.beginPath();
+          overlayCtx.roundRect(lx, ly - bgH / 2, bgW, bgH, 6);
+          overlayCtx.fill();
+          overlayCtx.stroke();
+        } else {
+          overlayCtx.fillRect(lx, ly - bgH / 2, bgW, bgH);
+          overlayCtx.strokeRect(lx, ly - bgH / 2, bgW, bgH);
+        }
+
+        overlayCtx.fillStyle = '#ffffff';
+        overlayCtx.fillText(faceData.label, lx + 8, ly);
+        overlayCtx.restore();
+      }
+    });
   }
 
   /* -----------------------------------------------------------------------
@@ -328,40 +330,59 @@
         kioskIdleText.textContent = 'Waiting for face…';
       }
 
-      if (faces.length > 0) {
-        var face = null;
-        for (var i = 0; i < faces.length; i++) {
-          if (faces[i].user_id !== null && faces[i].user_id !== undefined) {
-            face = faces[i]; break;
-          }
-        }
-        if (!face) face = faces[0];
+      // Update active faces array
+      var now = Date.now();
+      
+      // Clear old faces (older than BOX_TIMEOUT_MS)
+      activeFaces = activeFaces.filter(function(f) {
+        return (now - f.timestamp) < BOX_TIMEOUT_MS;
+      });
 
+      // Add/update all detected faces
+      faces.forEach(function(face) {
         var bb = face.bounding_box;
-        lastBox = {
-          top:     bb.top,
-          right:   bb.right,
-          bottom:  bb.bottom,
-          left:    bb.left,
-          frameW:  capW,
-          frameH:  capH
-        };
-        lastBoxTime = Date.now();
-
         var isKnown = (face.user_id !== null && face.user_id !== undefined);
         var isVerifying = !isKnown && face.full_name && face.full_name.indexOf('Verifying') !== -1;
 
+        var label;
+        var color;
+        
         if (isKnown) {
-          lastBoxColor = '#22c55e'; // Emerald
-          lastBoxLabel = face.full_name + (face.confidence != null ? ' ' + face.confidence.toFixed(1) + '%' : '');
+          color = '#22c55e'; // Emerald
+          label = face.full_name + (face.confidence != null ? ' ' + face.confidence.toFixed(1) + '%' : '');
         } else if (isVerifying) {
-          lastBoxColor = '#38bdf8'; // Sky blue
-          lastBoxLabel = face.full_name;
+          color = '#38bdf8'; // Sky blue
+          label = face.full_name;
         } else {
-          lastBoxColor = '#ef4444'; // Red
-          lastBoxLabel = 'Unknown';
+          color = '#ef4444'; // Red
+          label = 'Unknown';
         }
-      }
+
+        var faceData = {
+          box: {
+            top: bb.top,
+            right: bb.right,
+            bottom: bb.bottom,
+            left: bb.left,
+            frameW: capW,
+            frameH: capH
+          },
+          label: label,
+          color: color,
+          userId: face.user_id,
+          timestamp: now
+        };
+
+        // Update existing or add new
+        var existing = activeFaces.find(function(f) {
+          return f.userId === face.user_id;
+        });
+        if (existing) {
+          Object.assign(existing, faceData);
+        } else {
+          activeFaces.push(faceData);
+        }
+      });
 
       updateFaceStatus(faces);
       updateStatusBar(faces);
