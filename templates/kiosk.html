@@ -569,6 +569,11 @@
     <div class="kiosk-schedule-selector">
       <select id="kiosk-schedule-select" onchange="onScheduleChange()">
         <option value="">Select a class...</option>
+        {% for schedule in schedules %}
+        <option value="{{schedule.id}}">
+          {{schedule.name}} ({{schedule.start_time[:5]}} - {{schedule.end_time[:5]}})
+        </option>
+        {% endfor %}
       </select>
     </div>
 

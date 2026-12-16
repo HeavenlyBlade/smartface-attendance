@@ -49,7 +49,17 @@ attendance_bp = Blueprint("attendance", __name__)
 @attendance_bp.route("/kiosk")
 @role_required("admin", "faculty")
 def kiosk():
-    return render_template("kiosk.html", brightness_threshold=app_config.BRIGHTNESS_THRESHOLD)
+    from models.schedule import get_all_schedules
+    
+    # Fetch active student schedules for dropdown
+    all_schedules = get_all_schedules(only_active=True)
+    schedules = [s for s in all_schedules if s.get('role') == 'student']
+    
+    return render_template(
+        "kiosk.html", 
+        brightness_threshold=app_config.BRIGHTNESS_THRESHOLD,
+        schedules=schedules
+    )
 
 
 # ---------------------------------------------------------------------------
