@@ -205,7 +205,7 @@
       <div class="table-wrapper" style="border:none;border-radius:0;">
         <table class="table">
           <thead>
-            <tr><th>Name</th><th>Time In</th><th>Time Out</th><th>Status</th><th>Confidence</th></tr>
+            <tr><th>Name</th><th>Time In</th><th>Time Out</th><th>Status</th></tr>
           </thead>
           <tbody id="attendance-table-body">
             {% for r in records %}
@@ -237,31 +237,11 @@
                   <span class="badge bg-light text-dark">{{r.status}}</span>
                 {% endif %}
               </td>
-              <td>
-                {% if r.confidence %}
-                  {% set conf = r.confidence|float %}
-                  {% if conf >= 90 %}
-                    <div class="conf-bar-wrap">
-                      <div class="conf-bar"><div class="conf-high" style="width:{{ conf }}%;height:5px;border-radius:3px;"></div></div>
-                      <span class="conf-text-high">{{ '%.1f'|format(conf) }}%</span>
-                    </div>
-                  {% elif conf >= 70 %}
-                    <div class="conf-bar-wrap">
-                      <div class="conf-bar"><div class="conf-mid" style="width:{{ conf }}%;height:5px;border-radius:3px;"></div></div>
-                      <span class="conf-text-mid">{{ '%.1f'|format(conf) }}%</span>
-                    </div>
-                  {% else %}
-                    <div class="conf-bar-wrap">
-                      <div class="conf-bar"><div class="conf-low" style="width:{{ conf }}%;height:5px;border-radius:3px;"></div></div>
-                      <span class="conf-text-low">{{ '%.1f'|format(conf) }}%</span>
-                    </div>
-                  {% endif %}
-                {% else %}—{% endif %}
-              </td>
+
             </tr>
             {% else %}
             <tr>
-              <td colspan="6">
+              <td colspan="4">
                 <div class="empty-state">
                   <i data-lucide="inbox" style="width:40px;height:40px;margin:0 auto 1rem;opacity:0.3;display:block"></i>
                   <h3 style="font-size:1.1rem;font-weight:600;color:#374151;margin-bottom:0.4rem;">No attendance records yet today</h3>
@@ -321,19 +301,12 @@
   }
 
   function confBar(conf) {
-    if (conf == null) return '&mdash;';
-    var pct = Math.min(100, Math.max(0, parseFloat(conf)));
-    var cls = pct >= 90 ? 'conf-high' : pct >= 70 ? 'conf-mid' : 'conf-low';
-    var txtCls = pct >= 90 ? 'conf-text-high' : pct >= 70 ? 'conf-text-mid' : 'conf-text-low';
-    return '<div class="conf-bar-wrap">'
-      + '<div class="conf-bar"><div class="' + cls + '" style="width:' + pct + '%;height:5px;border-radius:3px;"></div></div>'
-      + '<span class="' + txtCls + '">' + pct.toFixed(1) + '%</span>'
-      + '</div>';
+    return '';
   }
 
   function renderRows(faces) {
     if (!faces || faces.length === 0) {
-      return '<tr><td colspan="5"><div class="empty-state">'
+      return '<tr><td colspan="4"><div class="empty-state">'
         + '<i data-lucide="inbox" style="width:40px;height:40px;margin:0 auto 1rem;opacity:0.3;display:block"></i>'
         + '<h3 style="font-size:1.1rem;font-weight:600;color:#374151;margin-bottom:0.4rem;">No attendance records yet today</h3>'
         + '<p>Records appear as faces are recognized at the kiosk.</p>'
@@ -351,7 +324,6 @@
         + '<td>' + (esc(r.time_in)  || '&mdash;') + '</td>'
         + '<td>' + (esc(r.time_out) || '&mdash;') + '</td>'
         + '<td>' + statusBadge(r.status) + '</td>'
-        + '<td>' + confBar(r.confidence) + '</td>'
         + '</tr>';
     }).join('');
   }

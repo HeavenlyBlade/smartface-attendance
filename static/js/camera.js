@@ -349,7 +349,7 @@
         
         if (isKnown) {
           color = '#22c55e'; // Emerald
-          label = face.full_name + (face.confidence != null ? ' ' + face.confidence.toFixed(1) + '%' : '');
+          label = face.full_name;
         } else if (isVerifying) {
           color = '#38bdf8'; // Sky blue
           label = face.full_name;
