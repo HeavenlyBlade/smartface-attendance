@@ -123,6 +123,26 @@ def _ensure_migrations(conn) -> None:
     except Exception as e:
         logger.warning("_ensure_migrations encountered warning: %s", e)
 
+    # Ensure default faculty account exists (migration check)
+    try:
+        existing_faculty = conn.execute(
+            "SELECT id FROM users WHERE email = ?",
+            ("faculty@sacli.edu.ph",)
+        ).fetchone()
+        
+        if not existing_faculty:
+            from werkzeug.security import generate_password_hash
+            hashed_pw = generate_password_hash('faculty123')
+            conn.execute(
+                "INSERT INTO users (full_name, email, password_hash, id_number, role, department, is_active, consent_given) "
+                "VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+                ('Faculty Test', 'faculty@sacli.edu.ph', hashed_pw, 'FAC-2024-001', 'faculty', 'SBEAT')
+            )
+            conn.commit()
+            logger.info("Created default faculty account: faculty@sacli.edu.ph")
+    except Exception as e:
+        logger.warning("Faculty account creation check failed: %s", e)
+
 
 def _ensure_seeded() -> None:
     try:

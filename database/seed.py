@@ -43,7 +43,7 @@ CONFIDENCE_MIN = 75.0
 CONFIDENCE_MAX = 98.0
 
 # ---------------------------------------------------------------------------
-# User roster: 1 admin + 1 test_faculty + 11 students = 13 total
+# User roster: 1 admin + 2 faculty + 11 students = 14 total
 # ---------------------------------------------------------------------------
 
 # fmt: off
@@ -56,8 +56,12 @@ ADMIN_USER = {
 }
 
 FACULTY_USERS = [
+    {"full_name": "Faculty Test", "email": "faculty@sacli.edu.ph",
+     "role": "faculty", "id_number": "FAC-2024-001", "department": "SBEAT",
+     "password": "faculty123"},
     {"full_name": "Test Faculty", "email": "test.faculty@sacli.edu.ph",
-     "role": "faculty", "id_number": "SACLI-2024-0002", "department": "BSIT"},
+     "role": "faculty", "id_number": "SACLI-2024-0002", "department": "BSIT",
+     "password": DEFAULT_PASSWORD},
 ]
 
 STUDENT_USERS = [
@@ -103,7 +107,9 @@ def _weekdays_for_last_3_weeks() -> list:
 
 def _insert_user(conn, user_data: dict, role: str = "student") -> int:
     """Insert a single user row and return the new user id."""
-    hashed = generate_password_hash(DEFAULT_PASSWORD)
+    # Use custom password if provided, otherwise use default
+    password = user_data.get("password", DEFAULT_PASSWORD)
+    hashed = generate_password_hash(password)
     sql = """
         INSERT INTO users
             (full_name, email, password_hash, role, id_number, department,
@@ -154,7 +160,7 @@ def seed() -> None:
         print(f"      admin: {ADMIN_USER['full_name']} (id={admin_id})")
 
         # 2. Insert faculty
-        print("\n[2/4] Inserting 1 test faculty user ...")
+        print("\n[2/4] Inserting 2 faculty users ...")
         for u in FACULTY_USERS:
             uid = _insert_user(conn, u, role="faculty")
             print(f"      Faculty: {u['full_name']} (id={uid})")
@@ -166,8 +172,9 @@ def seed() -> None:
         conn.commit()
         print('')
         print('=' * 60)
-        print('Seed complete -- 2 users inserted (admin + test faculty).')
+        print('Seed complete -- 3 users inserted (admin + 2 faculty).')
         print(f'  Admin login:  {ADMIN_EMAIL}')
+        print(f'  Faculty login: faculty@sacli.edu.ph')
         print(f'  Password:     {DEFAULT_PASSWORD}')
         print('=' * 60)
     except Exception as exc:
