@@ -213,3 +213,39 @@ def log_attendance(user_id: int, confidence: float, scanner_id: str = "Main Kios
         pass
 
     return {"logged": True, "user_id": user_id, "status": status}
+
+
+def get_class_attendance(schedule_id: int, date: str) -> list[dict]:
+    """
+    Get all students enrolled in schedule_id with their attendance status for date.
+    
+    Returns students with:
+    - Present: time_in set, status='present'
+    - Late: time_in set, status='late'
+    - Absent: no attendance record for today
+    """
+    sql = """
+    SELECT 
+        u.id,
+        u.full_name,
+        u.id_number,
+        u.department,
+        a.time_in,
+        a.time_out,
+        COALESCE(a.status, 'absent') as status,
+        a.late_minutes,
+        a.late_reason
+    FROM users u
+    JOIN user_schedules us ON u.id = us.user_id
+    LEFT JOIN attendance a ON u.id = a.user_id AND a.date = ?
+    WHERE us.schedule_id = ? AND u.role = 'student'
+    ORDER BY 
+        CASE a.status
+            WHEN 'present' THEN 1
+            WHEN 'late' THEN 2
+            ELSE 3
+        END,
+        u.full_name
+    """
+    rows = execute_query(sql, params=(date, schedule_id), fetchall=True)
+    return [dict(r) for r in rows] if rows else []

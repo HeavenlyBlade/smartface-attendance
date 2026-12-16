@@ -329,11 +329,23 @@ def enroll():
 def live_feed():
     """
     Get today's attendance records for dashboard polling.
+    Supports optional schedule_id parameter to filter by class.
     Rate limited to 100 requests per minute per IP.
     """
+    schedule_id = request.args.get('schedule_id', type=int)
+    
     try:
-        from models.attendance import get_today_records
-        records = get_today_records()
+        if schedule_id:
+            # Get class attendance with schedule filter
+            from services.attendance_service import get_class_attendance
+            from datetime import date as date_type
+            today = date_type.today().isoformat()
+            records = get_class_attendance(schedule_id, today)
+        else:
+            # Get all today's records
+            from models.attendance import get_today_records
+            records = get_today_records()
+        
         safe = []
         for r in records:
             safe.append({

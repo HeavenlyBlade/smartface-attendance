@@ -291,3 +291,19 @@ def evaluate_attendance_time(
         "grace_cutoff": grace_cutoff.strftime("%H:%M:%S"),
         "explanation": explanation,
     }
+
+
+def get_faculty_schedules(faculty_id: int) -> list[dict]:
+    """
+    Get all schedules assigned to a faculty member.
+    Returns list of schedule dicts with id, name, start_time, end_time.
+    """
+    sql = """
+    SELECT s.id, s.name, s.start_time, s.end_time, s.days_of_week
+    FROM schedules s
+    JOIN faculty_schedules fs ON s.id = fs.schedule_id
+    WHERE fs.faculty_id = ? AND s.is_active = 1 AND s.role = 'student'
+    ORDER BY s.start_time
+    """
+    rows = execute_query(sql, params=(faculty_id,), fetchall=True)
+    return [dict(r) for r in rows] if rows else []

@@ -79,6 +79,15 @@ def _ensure_migrations(conn) -> None:
             )
         """)
 
+        # Create faculty_schedules junction table
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS faculty_schedules (
+                faculty_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+                PRIMARY KEY (faculty_id, schedule_id)
+            )
+        """)
+
         # Migrate existing schedule_id data from users table to user_schedules
         migrated = conn.execute("SELECT COUNT(*) FROM user_schedules").fetchone()[0]
         if migrated == 0:
@@ -120,6 +129,22 @@ def _ensure_migrations(conn) -> None:
                 VALUES ('Default Faculty Schedule', 'faculty', '', 'Monday,Tuesday,Wednesday,Thursday,Friday', '07:30:00', '17:30:00', 15, 1, 1)
             """)
         conn.commit()
+        
+        # Seed default faculty with all student schedules (for testing)
+        faculty = conn.execute(
+            "SELECT id FROM users WHERE email = ? AND role = 'faculty'",
+            ('faculty@sacli.edu.ph',)
+        ).fetchone()
+        if faculty:
+            faculty_id = faculty[0]
+            schedules = conn.execute("SELECT id FROM schedules WHERE role = 'student'").fetchall()
+            for sched in schedules:
+                conn.execute(
+                    "INSERT OR IGNORE INTO faculty_schedules (faculty_id, schedule_id) VALUES (?, ?)",
+                    (faculty_id, sched[0])
+                )
+            conn.commit()
+            
     except Exception as e:
         logger.warning("_ensure_migrations encountered warning: %s", e)
 

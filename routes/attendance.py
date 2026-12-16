@@ -64,10 +64,18 @@ def dashboard():
     Summary counts are computed server-side on page load; the table is
     refreshed every 3 s by dashboard.js polling GET /api/live-feed.
     """
+    schedule_id = request.args.get('schedule_id', type=int)
     today = date_type.today().isoformat()
 
     import json as _json
     try:
+        # Get attendance records based on schedule filter
+        if schedule_id:
+            from services.attendance_service import get_class_attendance
+            records = get_class_attendance(schedule_id, today)
+        else:
+            records = get_today_records()
+        
         present_count = (execute_query(
             "SELECT COUNT(*) AS cnt FROM attendance WHERE date=? AND status='present'",
             params=(today,), fetchone=True) or {}).get("cnt", 0)
@@ -81,8 +89,6 @@ def dashboard():
             fetchone=True) or {}).get("cnt", 0)
 
         absent_count = max(0, int(total_users) - int(present_count) - int(late_count))
-
-        records = get_today_records()
 
         # Chart data — last 7 days attendance trend
         chart_labels = []
@@ -107,6 +113,21 @@ def dashboard():
         records = []
         chart_labels = chart_present = chart_late = []
 
+    # Get schedules for dropdown
+    schedules = []
+    try:
+        if session.get('role') == 'faculty':
+            from models.schedule import get_faculty_schedules
+            schedules = get_faculty_schedules(session['user_id'])
+        else:
+            # Admin sees all student schedules
+            from models.schedule import get_all_schedules
+            all_scheds = get_all_schedules(only_active=True)
+            schedules = [s for s in all_scheds if s.get('role') == 'student']
+    except Exception as exc:
+        logger.error("dashboard schedules load error — %s", exc)
+        schedules = []
+
     try:
         from models.schedule import get_all_schedules
         active_scheds = get_all_schedules(only_active=True)
@@ -126,6 +147,8 @@ def dashboard():
         total_users=total_users,
         absent_count=absent_count,
         records=records,
+        schedules=schedules,
+        selected_schedule=schedule_id,
         active_schedules=active_scheds,
         student_schedules=student_scheds,
         faculty_schedules=faculty_scheds,

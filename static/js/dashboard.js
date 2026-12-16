@@ -6,6 +6,9 @@
   var POLL_MS     = 3000;
   var TIMEOUT_MS  = 5000;
 
+  // Store current schedule filter from URL
+  var currentScheduleId = new URLSearchParams(window.location.search).get('schedule_id');
+
   function initial(name) {
     return (name && name.length > 0) ? name[0].toUpperCase() : '?';
   }
@@ -62,9 +65,15 @@
   }
 
   function fetchLiveFeed() {
+    // Build URL with schedule filter if present
+    var url = '/api/live-feed';
+    if (currentScheduleId) {
+      url += '?schedule_id=' + encodeURIComponent(currentScheduleId);
+    }
+    
     var ctrl = new AbortController();
     var tid  = setTimeout(function() { ctrl.abort(); }, TIMEOUT_MS);
-    fetch('/api/live-feed', { signal: ctrl.signal })
+    fetch(url, { signal: ctrl.signal })
       .then(function(res) { return res.json(); })
       .then(function(data) {
         clearTimeout(tid);

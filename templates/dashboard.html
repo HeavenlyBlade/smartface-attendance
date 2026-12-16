@@ -95,6 +95,25 @@
   </div>
   {% endif %}
 
+  <!-- Schedule Filter -->
+  <div class="card mb-4">
+    <div class="card-body">
+      <form method="get" action="{{url_for('attendance.dashboard')}}" class="row g-3">
+        <div class="col-md-6">
+          <label for="schedule-select" class="form-label">Filter by Class:</label>
+          <select id="schedule-select" name="schedule_id" class="form-select" onchange="this.form.submit()">
+            <option value="">All Classes</option>
+            {% for schedule in schedules %}
+            <option value="{{schedule.id}}" {% if selected_schedule == schedule.id %}selected{% endif %}>
+              {{schedule.name}} ({{schedule.start_time[:5]}} - {{schedule.end_time[:5]}})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Active Schedules Today Widget -->
   <div class="card" style="margin-bottom:1.75rem;">
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
@@ -203,10 +222,20 @@
               <td>{{ r.time_in or '—' }}</td>
               <td>{{ r.time_out or '—' }}</td>
               <td>
-                {% if r.status == 'present' %}<span class="status-badge status-present">Present</span>
-                {% elif r.status == 'late'    %}<span class="status-badge status-late">Late</span>
-                {% elif r.status == 'manual'  %}<span class="status-badge status-manual">Manual</span>
-                {% else %}<span class="status-badge">{{ r.status or '—' }}</span>{% endif %}
+                {% if r.status == 'present' %}
+                  <span class="badge bg-success">✓ Present</span>
+                {% elif r.status == 'late' %}
+                  <span class="badge bg-warning text-dark">🕐 Late</span>
+                  {% if r.late_minutes %}
+                    <small class="text-muted">({{r.late_minutes}} min)</small>
+                  {% endif %}
+                {% elif r.status == 'absent' %}
+                  <span class="badge bg-secondary">— Absent</span>
+                {% elif r.status == 'manual' %}
+                  <span class="status-badge status-manual">Manual</span>
+                {% else %}
+                  <span class="badge bg-light text-dark">{{r.status}}</span>
+                {% endif %}
               </td>
               <td>
                 {% if r.confidence %}
