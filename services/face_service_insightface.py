@@ -30,17 +30,26 @@ def _get_insightface_app():
     """Lazy-load InsightFace model (downloads on first run)."""
     global _app, _init_error
     if _app is not None:
+        logger.debug("✓ InsightFace model already cached (using existing instance)")
         return _app
     if _init_error is not None:
         raise RuntimeError(f"InsightFace initialization failed: {_init_error}")
     
     try:
+        import time
         from insightface.app import FaceAnalysis
         
-        logger.info("Initializing InsightFace buffalo_l model...")
+        t_init_start = time.monotonic()
+        logger.info("⚙️  Initializing InsightFace buffalo_l model (first-time load)...")
         _app = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
         _app.prepare(ctx_id=0, det_size=(640, 640))
-        logger.info("InsightFace initialized successfully")
+        t_init = (time.monotonic() - t_init_start) * 1000
+        
+        logger.info(
+            "✓ InsightFace initialized successfully | providers=%s | ctx_id=0 (CPU) | init_time=%.1fms",
+            _app.providers if hasattr(_app, 'providers') else ['CPUExecutionProvider'],
+            t_init
+        )
         return _app
     except Exception as exc:
         _init_error = str(exc)
@@ -96,18 +105,7 @@ def encode_samples_insightface(image_list: list) -> list:
         if frame is None:
             raise ValueError(f"Sample {idx}: could not decode image")
         
-        # Preprocessing: CLAHE for contrast enhancement
-        lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
-        l, a, b_ch = cv2.split(lab)
-        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-        l = clahe.apply(l)
-        frame = cv2.cvtColor(cv2.merge([l, a, b_ch]), cv2.COLOR_LAB2BGR)
-        
-        # Preprocessing: unsharp mask for slight sharpening
-        blurred = cv2.GaussianBlur(frame, (0, 0), 3)
-        frame = cv2.addWeighted(frame, 1.5, blurred, -0.5, 0)
-        
-        # Quality check 1: blur detection
+        # Quality check 1: blur detection on raw decoded frame
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         blur_score = cv2.Laplacian(gray, cv2.CV_64F).var()
         if blur_score < 30:
@@ -115,26 +113,38 @@ def encode_samples_insightface(image_list: list) -> list:
                 f"Sample {idx}: image too blurry (score={blur_score:.0f}) "
                 f"-- hold still and ensure good lighting"
             )
-        
-        # InsightFace detection & encoding (expects BGR input)
+
+        # InsightFace detection & encoding (expects raw BGR input)
         faces = app.get(frame)
-        
+        faces = [f for f in faces if getattr(f, "det_score", 1.0) >= 0.6]
+
         if not faces:
             raise ValueError(f"Sample {idx}: no face detected -- face the camera directly")
-        
+
+        frame_area = frame.shape[0] * frame.shape[1]
         if len(faces) > 1:
-            raise ValueError(
-                f"Sample {idx}: multiple faces detected ({len(faces)}) "
-                f"-- ensure only one person is visible"
-            )
-        
-        face = faces[0]
-        
+            # Ignore tiny background detections/artifacts (< 2% of frame) when checking for multiple faces
+            prominent_faces = [
+                f for f in faces
+                if ((int(f.bbox[2]) - int(f.bbox[0])) * (int(f.bbox[3]) - int(f.bbox[1]))) / frame_area >= 0.02
+            ]
+            if len(prominent_faces) > 1:
+                raise ValueError(
+                    f"Sample {idx}: multiple faces detected ({len(prominent_faces)}) "
+                    f"-- ensure only one person is visible"
+                )
+            if prominent_faces:
+                faces = prominent_faces
+
+        face = max(
+            faces,
+            key=lambda f: (int(f.bbox[2]) - int(f.bbox[0])) * (int(f.bbox[3]) - int(f.bbox[1])),
+        )
+
         # Quality check 2: face size (bbox area should be >= 6% of frame)
         bbox = face.bbox.astype(int)
         x1, y1, x2, y2 = bbox
         face_area = (x2 - x1) * (y2 - y1)
-        frame_area = frame.shape[0] * frame.shape[1]
         face_pct = face_area / frame_area
         
         if face_pct < 0.06:
@@ -179,9 +189,16 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
         ValueError: If image decode fails
         RuntimeError: If InsightFace initialization fails
     """
+    import time
+    t_start = time.monotonic()
+    
+    # Step 0: Get InsightFace model (cached after first call)
+    t0 = time.monotonic()
     app = _get_insightface_app()
+    t_model_load = (time.monotonic() - t0) * 1000
     
     # Step 1: Decode base64 JPEG to numpy array
+    t1 = time.monotonic()
     try:
         img_data = base64.b64decode(image_b64)
     except Exception as exc:
@@ -191,22 +208,33 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
     frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
     if frame is None:
         raise ValueError("Could not decode image")
+    t_decode = (time.monotonic() - t1) * 1000
     
     # Step 2: Detect faces and extract embeddings (InsightFace expects BGR)
+    t2 = time.monotonic()
     faces = app.get(frame)
+    t_detection = (time.monotonic() - t2) * 1000
     
     if not faces:
+        t_total = (time.monotonic() - t_start) * 1000
+        logger.info(
+            "⏱️  TIMING (no faces): model_load=%.1fms | decode=%.1fms | detection=%.1fms | TOTAL=%.1fms",
+            t_model_load, t_decode, t_detection, t_total
+        )
         return []
     
     results = []
+    t_matching_total = 0.0
+    
     for face in faces:
-        # Extract embedding
+        # Extract embedding (already computed by app.get())
         query_embedding = face.normed_embedding
         if query_embedding is None or query_embedding.shape[0] != 512:
             logger.warning("Face detected but embedding extraction failed")
             continue
         
         # Match against enrolled faces using cosine similarity
+        t3 = time.monotonic()
         best_uid = None
         best_name = "Unknown"
         best_similarity = 0.0
@@ -217,6 +245,9 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
                 best_similarity = similarity
                 best_uid = user_id
                 best_name = full_name
+        
+        t_matching = (time.monotonic() - t3) * 1000
+        t_matching_total += t_matching
         
         # Apply threshold (0.35 for cosine similarity)
         from config import INSIGHTFACE_THRESHOLD
@@ -245,6 +276,15 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
             }
         }
         results.append(face_dict)
+    
+    t_total = (time.monotonic() - t_start) * 1000
+    
+    logger.info(
+        "⏱️  TIMING: model_load=%.1fms | decode=%.1fms | detection+embedding=%.1fms | "
+        "matching=%.1fms (n=%d enrollments, %d faces) | TOTAL=%.1fms",
+        t_model_load, t_decode, t_detection, t_matching_total,
+        len(enrolled_embeddings), len(results), t_total
+    )
     
     return results
 
