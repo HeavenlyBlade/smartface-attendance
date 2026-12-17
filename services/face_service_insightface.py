@@ -30,8 +30,6 @@ def _get_insightface_app():
     """Lazy-load InsightFace model (downloads on first run)."""
     global _app, _init_error
     if _app is not None:
-        print("[TIMING] InsightFace model already cached")
-        logger.debug("✓ InsightFace model already cached (using existing instance)")
         return _app
     if _init_error is not None:
         raise RuntimeError(f"InsightFace initialization failed: {_init_error}")
@@ -41,23 +39,65 @@ def _get_insightface_app():
         from insightface.app import FaceAnalysis
         
         t_init_start = time.monotonic()
-        print("[TIMING] Initializing InsightFace buffalo_l model (FIRST TIME - may take several seconds)...")
-        logger.info("⚙️  Initializing InsightFace buffalo_l model (first-time load)...")
+        logger.info("⚙️  Initializing InsightFace buffalo_l model...")
         _app = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
         _app.prepare(ctx_id=0, det_size=(640, 640))
         t_init = (time.monotonic() - t_init_start) * 1000
         
-        print(f"[TIMING] InsightFace initialization complete: {t_init:.1f} ms")
         logger.info(
-            "✓ InsightFace initialized successfully | providers=%s | ctx_id=0 (CPU) | init_time=%.1fms",
+            "✓ InsightFace initialized | providers=%s | ctx_id=0 (CPU) | init_time=%.1fms",
             _app.providers if hasattr(_app, 'providers') else ['CPUExecutionProvider'],
             t_init
         )
+        
+        # Check for GPU availability
+        if 'CPUExecutionProvider' in (_app.providers if hasattr(_app, 'providers') else []):
+            if 'CUDAExecutionProvider' not in (_app.providers if hasattr(_app, 'providers') else []):
+                logger.warning(
+                    "⚠️  InsightFace running on CPU (no GPU detected). "
+                    "For production deployment, consider using GPU acceleration (CUDA/ROCm) "
+                    "to improve recognition speed."
+                )
+        
         return _app
     except Exception as exc:
         _init_error = str(exc)
-        logger.error("InsightFace initialization failed: %s", exc)
+        logger.error("❌ InsightFace initialization failed: %s", exc)
         raise RuntimeError(f"Failed to initialize InsightFace: {exc}") from exc
+
+
+def prewarm_model():
+    """
+    Pre-warm InsightFace model at app startup.
+    
+    Initializes the model and runs a dummy inference to ensure:
+    1. Model weights are loaded into memory
+    2. ONNX runtime is initialized
+    3. First recognition request doesn't pay the initialization cost
+    
+    Should be called once during Flask app startup in create_app().
+    """
+    try:
+        logger.info("🔥 Pre-warming InsightFace model...")
+        import time
+        t_start = time.monotonic()
+        
+        # Initialize model (downloads weights if needed)
+        app = _get_insightface_app()
+        
+        # Create a dummy 320x320 black image for warm-up inference
+        dummy_frame = np.zeros((320, 320, 3), dtype=np.uint8)
+        
+        # Run dummy inference to warm up ONNX runtime
+        _ = app.get(dummy_frame)
+        
+        t_total = (time.monotonic() - t_start) * 1000
+        logger.info("✓ InsightFace model pre-warmed successfully (%.1fms)", t_total)
+        
+    except Exception as exc:
+        logger.error("❌ Model pre-warming failed: %s", exc)
+        # Non-fatal - model will lazy-load on first request
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -199,7 +239,6 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
     t0 = time.monotonic()
     app = _get_insightface_app()
     t_model_load = (time.monotonic() - t0) * 1000
-    print(f"[TIMING] Model load: {t_model_load:.1f} ms")
     
     # Step 1: Decode base64 JPEG to numpy array
     t1 = time.monotonic()
@@ -213,17 +252,14 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
     if frame is None:
         raise ValueError("Could not decode image")
     t_decode = (time.monotonic() - t1) * 1000
-    print(f"[TIMING] Decode: {t_decode:.1f} ms")
     
     # Step 2: Detect faces and extract embeddings (InsightFace expects BGR)
     t2 = time.monotonic()
     faces = app.get(frame)
     t_detection = (time.monotonic() - t2) * 1000
-    print(f"[TIMING] Detection+embedding: {t_detection:.1f} ms, found {len(faces)} faces")
     
     if not faces:
         t_total = (time.monotonic() - t_start) * 1000
-        print(f"[TIMING] TOTAL (no faces): {t_total:.1f} ms")
         logger.info(
             "⏱️  TIMING (no faces): model_load=%.1fms | decode=%.1fms | detection=%.1fms | TOTAL=%.1fms",
             t_model_load, t_decode, t_detection, t_total
@@ -255,7 +291,6 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
         
         t_matching = (time.monotonic() - t3) * 1000
         t_matching_total += t_matching
-        print(f"[TIMING] Matching face against {len(enrolled_embeddings)} enrollments: {t_matching:.1f} ms")
         
         # Apply threshold (0.35 for cosine similarity)
         from config import INSIGHTFACE_THRESHOLD
@@ -286,8 +321,6 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
         results.append(face_dict)
     
     t_total = (time.monotonic() - t_start) * 1000
-    
-    print(f"[TIMING] TOTAL: {t_total:.1f} ms (model={t_model_load:.1f}ms, decode={t_decode:.1f}ms, detect={t_detection:.1f}ms, match={t_matching_total:.1f}ms)")
     
     logger.info(
         "⏱️  TIMING: model_load=%.1fms | decode=%.1fms | detection+embedding=%.1fms | "

@@ -232,7 +232,7 @@ def create_app() -> Flask:
         return redirect(_url_for("auth.login"))
 
     # ------------------------------------------------------------------ #
-    # Startup: pre-load face-encoding cache                               #
+    # Startup: pre-load face-encoding cache & pre-warm models            #
     # ------------------------------------------------------------------ #
 
     # Auto-initialise DB on first boot (creates tables + seeds demo data)
@@ -251,6 +251,17 @@ def create_app() -> Flask:
                     "Could not load face-encoding cache at startup (DB may be "
                     "offline): %s — continuing with empty cache.", exc
                 )
+            
+            # Pre-warm InsightFace model if enabled
+            if config.USE_INSIGHTFACE:
+                try:
+                    from services.face_service_insightface import prewarm_model
+                    prewarm_model()
+                except Exception as exc:
+                    logger.error(
+                        "Could not pre-warm InsightFace model at startup: %s — "
+                        "model will lazy-load on first recognition request.", exc
+                    )
         else:
             logger.info(
                 "Face service unavailable — recognition will not work until "
