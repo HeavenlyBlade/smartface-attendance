@@ -30,6 +30,7 @@ def _get_insightface_app():
     """Lazy-load InsightFace model (downloads on first run)."""
     global _app, _init_error
     if _app is not None:
+        print("[TIMING] InsightFace model already cached")
         logger.debug("✓ InsightFace model already cached (using existing instance)")
         return _app
     if _init_error is not None:
@@ -40,11 +41,13 @@ def _get_insightface_app():
         from insightface.app import FaceAnalysis
         
         t_init_start = time.monotonic()
+        print("[TIMING] Initializing InsightFace buffalo_l model (FIRST TIME - may take several seconds)...")
         logger.info("⚙️  Initializing InsightFace buffalo_l model (first-time load)...")
         _app = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
         _app.prepare(ctx_id=0, det_size=(640, 640))
         t_init = (time.monotonic() - t_init_start) * 1000
         
+        print(f"[TIMING] InsightFace initialization complete: {t_init:.1f} ms")
         logger.info(
             "✓ InsightFace initialized successfully | providers=%s | ctx_id=0 (CPU) | init_time=%.1fms",
             _app.providers if hasattr(_app, 'providers') else ['CPUExecutionProvider'],
@@ -196,6 +199,7 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
     t0 = time.monotonic()
     app = _get_insightface_app()
     t_model_load = (time.monotonic() - t0) * 1000
+    print(f"[TIMING] Model load: {t_model_load:.1f} ms")
     
     # Step 1: Decode base64 JPEG to numpy array
     t1 = time.monotonic()
@@ -209,14 +213,17 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
     if frame is None:
         raise ValueError("Could not decode image")
     t_decode = (time.monotonic() - t1) * 1000
+    print(f"[TIMING] Decode: {t_decode:.1f} ms")
     
     # Step 2: Detect faces and extract embeddings (InsightFace expects BGR)
     t2 = time.monotonic()
     faces = app.get(frame)
     t_detection = (time.monotonic() - t2) * 1000
+    print(f"[TIMING] Detection+embedding: {t_detection:.1f} ms, found {len(faces)} faces")
     
     if not faces:
         t_total = (time.monotonic() - t_start) * 1000
+        print(f"[TIMING] TOTAL (no faces): {t_total:.1f} ms")
         logger.info(
             "⏱️  TIMING (no faces): model_load=%.1fms | decode=%.1fms | detection=%.1fms | TOTAL=%.1fms",
             t_model_load, t_decode, t_detection, t_total
@@ -248,6 +255,7 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
         
         t_matching = (time.monotonic() - t3) * 1000
         t_matching_total += t_matching
+        print(f"[TIMING] Matching face against {len(enrolled_embeddings)} enrollments: {t_matching:.1f} ms")
         
         # Apply threshold (0.35 for cosine similarity)
         from config import INSIGHTFACE_THRESHOLD
@@ -278,6 +286,8 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
         results.append(face_dict)
     
     t_total = (time.monotonic() - t_start) * 1000
+    
+    print(f"[TIMING] TOTAL: {t_total:.1f} ms (model={t_model_load:.1f}ms, decode={t_decode:.1f}ms, detect={t_detection:.1f}ms, match={t_matching_total:.1f}ms)")
     
     logger.info(
         "⏱️  TIMING: model_load=%.1fms | decode=%.1fms | detection+embedding=%.1fms | "
