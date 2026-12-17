@@ -351,9 +351,12 @@
         var label;
         var color;
         
+        // Add mode indicator to label
+        var modeText = (window.KIOSK_MODE === 'check_out' ? 'Check Out' : 'Check In');
+        
         if (isKnown) {
           color = '#22c55e'; // Emerald
-          label = face.full_name;
+          label = face.full_name + ' (' + modeText + ')';
         } else if (isVerifying) {
           color = '#38bdf8'; // Sky blue
           label = face.full_name;

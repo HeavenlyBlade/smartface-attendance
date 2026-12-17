@@ -6,24 +6,32 @@
   'use strict';
 
   // ========================================================================
-  // KIOSK MODE TOGGLE (Check In / Check Out)
+  // KIOSK MODE STATE (Check In / Check Out)
   // ========================================================================
   window.KIOSK_MODE = 'check_in';  // Default mode
 
-  window.setKioskMode = function(mode) {
-    window.KIOSK_MODE = mode;
+  // Update visual mode indicator
+  function updateModeIndicator() {
+    var indicator = document.getElementById('kiosk-mode-indicator');
+    var modeText = document.getElementById('kiosk-mode-text');
     
-    var btnCheckIn = document.getElementById('btn-check-in');
-    var btnCheckOut = document.getElementById('btn-check-out');
-    
-    if (mode === 'check_in') {
-      if (btnCheckIn) btnCheckIn.classList.add('active');
-      if (btnCheckOut) btnCheckOut.classList.remove('active');
+    if (window.KIOSK_MODE === 'check_out') {
+      if (indicator) indicator.className = 'check-out';
+      if (modeText) modeText.textContent = 'Check Out';
     } else {
-      if (btnCheckIn) btnCheckIn.classList.remove('active');
-      if (btnCheckOut) btnCheckOut.classList.add('active');
+      if (indicator) indicator.className = '';
+      if (modeText) modeText.textContent = 'Check In';
     }
-  };
+  }
+
+  // Keyboard toggle for kiosk mode (press 'T' or 't')
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 't' || e.key === 'T') {
+      window.KIOSK_MODE = (window.KIOSK_MODE === 'check_in' ? 'check_out' : 'check_in');
+      updateModeIndicator();
+      console.log('SmartFace: Kiosk mode toggled to', window.KIOSK_MODE);
+    }
+  });
 
   // ========================================================================
   // CLOCK UPDATE

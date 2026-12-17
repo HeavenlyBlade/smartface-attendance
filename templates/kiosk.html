@@ -66,66 +66,34 @@
     display: flex;
     flex-direction: column;
     flex: 1;
-    gap: 0.5rem;
+    gap: 0.75rem;
     min-width: 0;
   }
 
   /* ---------------------------------------------------------------
-     Check In/Out Toggle Button Section
+     Mode Indicator Badge (replaces toggle buttons)
   --------------------------------------------------------------- */
-  .kiosk-mode-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    flex-shrink: 0;
+  #kiosk-mode-indicator {
+    font-size: 0.95rem;
+    background: #1e293b;
+    border: 2px solid #2563eb;
+    color: #2563eb;
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    font-weight: 700;
+    transition: all 0.3s ease;
   }
 
-  .kiosk-mode-toggle button {
-    font-size: 1.25rem;
-    font-weight: 600;
-    padding: 0.75rem 2rem;
-    border-radius: 8px;
-    border: 3px solid transparent;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .kiosk-mode-toggle button svg {
-    width: 20px;
-    height: 20px;
-  }
-
-  .kiosk-mode-toggle .btn-check-in {
-    background-color: #2563eb;
-    color: white;
-  }
-
-  .kiosk-mode-toggle .btn-check-in.active {
-    border-color: #60a5fa;
-  }
-
-  .kiosk-mode-toggle .btn-check-out {
-    background-color: #ea580c;
-    color: white;
-  }
-
-  .kiosk-mode-toggle .btn-check-out.active {
-    border-color: #fb923c;
-  }
-
-  .kiosk-mode-toggle button:hover {
-    opacity: 0.9;
+  #kiosk-mode-indicator.check-out {
+    border-color: #ea580c;
+    color: #ea580c;
   }
 
   /* ---------------------------------------------------------------
      Student List Sidebar
   --------------------------------------------------------------- */
   .kiosk-sidebar {
-    width: 320px;
+    width: 360px;
     background-color: #1e1e1e;
     border-left: 1px solid #334155;
     display: flex;
@@ -299,7 +267,6 @@
     border-radius: 10px;
     overflow: hidden;
     flex: 1 1 0;           /* grow to fill remaining space */
-    max-width: 860px;      /* cap width so video doesn't stretch full viewport */
     margin: 0 auto;        /* center horizontally */
     min-height: 0;         /* critical: allows flex child to shrink below content size */
   }
@@ -416,6 +383,11 @@
       padding: 0.6rem 1.5rem;
     }
 
+    .kiosk-mode-toggle button {
+      font-size: 1rem;
+      padding: 0.6rem 1.5rem;
+    }
+
     #camera-error-panel h2 {
       font-size: 1.5rem;
     }
@@ -438,24 +410,6 @@
      MAIN CONTENT AREA (LEFT SIDE)
   ------------------------------------------------------------ #}
   <div class="kiosk-main-content">
-
-    {# ------------------------------------------------------------
-       CHECK IN/OUT TOGGLE BUTTONS
-    ------------------------------------------------------------ #}
-    <div class="kiosk-mode-toggle">
-      <button class="btn-check-in active" onclick="setKioskMode('check_in')" id="btn-check-in">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 4l-8 8h5v8h6v-8h5z"/>
-        </svg>
-        Check In
-      </button>
-      <button class="btn-check-out" onclick="setKioskMode('check_out')" id="btn-check-out">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 20l8-8h-5V4H9v8H4z"/>
-        </svg>
-        Check Out
-      </button>
-    </div>
 
   {# ------------------------------------------------------------
      BRIGHTNESS WARNING BANNER  (Req 13.2)
@@ -550,8 +504,13 @@
       <span id="kiosk-idle-text">Waiting for face…</span>
       <span id="kiosk-last-name" class="kiosk-last-name" style="display:none;"></span>
     </div>
-    <div id="kiosk-station-pill" style="font-size:0.82rem; background:#1e293b; border:1px solid #334155; color:#94a3b8; padding:0.25rem 0.6rem; border-radius:6px; cursor:pointer;" onclick="changeScannerStation()" title="Click to rename this FaceScanner Station">
-      Scanner: <strong id="kiosk-station-name" style="color:#D4AF37;">Main Kiosk</strong>
+    <div style="display:flex; align-items:center; gap:0.75rem;">
+      <div id="kiosk-mode-indicator">
+        Current Mode: <span id="kiosk-mode-text">Check In</span>
+      </div>
+      <div id="kiosk-station-pill" style="font-size:0.82rem; background:#1e293b; border:1px solid #334155; color:#94a3b8; padding:0.25rem 0.6rem; border-radius:6px; cursor:pointer;" onclick="changeScannerStation()" title="Click to rename this FaceScanner Station">
+        Scanner: <strong id="kiosk-station-name" style="color:#D4AF37;">Main Kiosk</strong>
+      </div>
     </div>
   </div>{# /kiosk-main-content #}
 
