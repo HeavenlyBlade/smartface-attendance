@@ -41,7 +41,7 @@ def _get_insightface_app():
         t_init_start = time.monotonic()
         logger.info("⚙️  Initializing InsightFace buffalo_l model...")
         _app = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
-        _app.prepare(ctx_id=0, det_size=(640, 640))
+        _app.prepare(ctx_id=0, det_size=(320, 320))  # Reduced for 2-3x speedup
         t_init = (time.monotonic() - t_init_start) * 1000
         
         logger.info(

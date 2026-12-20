@@ -512,6 +512,8 @@ def get_kiosk_students():
         
         rows = execute_query(sql, params=(today, schedule_id), fetchall=True)
         
+        logger.info("get_kiosk_students: Found %d students for schedule_id=%d", len(rows), schedule_id)
+        
         students = []
         for row in rows:
             students.append({

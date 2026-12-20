@@ -78,8 +78,20 @@
     }
   };
 
+  // Auto-load student list when schedule selector is pre-selected
+  document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(function() {
+      var select = document.getElementById('kiosk-schedule-select');
+      if (select && select.value) {
+        window.onScheduleChange();
+      }
+    }, 500);  // Small delay to ensure page is fully loaded
+  });
+
   function fetchStudentList(scheduleId) {
     if (!scheduleId) return;
+    
+    console.log('[SmartFace] Fetching students for schedule_id=' + scheduleId);
     
     fetch('/api/kiosk/students?schedule_id=' + scheduleId)
       .then(function(res) { return res.json(); })
