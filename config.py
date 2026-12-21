@@ -137,3 +137,19 @@ FACE_CACHE_REFRESH_HOURS: int = int(os.getenv("FACE_CACHE_REFRESH_HOURS", "6"))
 AUTO_ENHANCE_IMAGES: bool = os.getenv("AUTO_ENHANCE_IMAGES", "1").lower() in ("1", "true", "yes")
 AUTO_ROTATE_EXIF: bool = os.getenv("AUTO_ROTATE_EXIF", "1").lower() in ("1", "true", "yes")
 MAX_IMAGE_SIZE: int = int(os.getenv("MAX_IMAGE_SIZE", "1024"))  # Max width/height in pixels
+
+# ---------------------------------------------------------------------------
+# Faker Demo Data Configuration
+# ---------------------------------------------------------------------------
+
+DEMO_DATA_ENABLED: bool = os.getenv("DEMO_DATA_ENABLED", "0").lower() in ("1", "true", "yes")
+DEMO_STUDENT_COUNT: int = int(os.getenv("DEMO_STUDENT_COUNT", "100"))
+DEMO_ATTENDANCE_DAYS: int = int(os.getenv("DEMO_ATTENDANCE_DAYS", "60"))
+
+# ---------------------------------------------------------------------------
+# Plotly Charts Configuration
+# ---------------------------------------------------------------------------
+
+USE_PLOTLY_CHARTS: bool = os.getenv("USE_PLOTLY_CHARTS", "1").lower() in ("1", "true", "yes")
+CHART_THEME: str = os.getenv("CHART_THEME", "dark")
+

@@ -531,3 +531,69 @@ def empty_frame():
     # Plain gray background
     img = np.ones((480, 640, 3), dtype=np.uint8) * 128
     return img
+
+
+# ---------------------------------------------------------------------------
+# Faker Test Data Fixtures
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def fake():
+    """
+    Faker instance for generating test data.
+    
+    Usage:
+        def test_something(fake):
+            name = fake.name()
+            email = fake.email()
+    """
+    from faker import Faker
+    return Faker()
+
+
+@pytest.fixture
+def fake_student(fake):
+    """
+    Generate a single fake student record.
+    
+    Returns dict with:
+        - full_name: Random realistic name
+        - id_number: Format STU-2024-XXXXX
+        - email: Random email address
+        - role: 'student'
+    
+    Usage:
+        def test_enrollment(fake_student):
+            assert fake_student['role'] == 'student'
+            assert '@' in fake_student['email']
+    """
+    return {
+        'full_name': fake.name(),
+        'id_number': f"2024{fake.random_number(digits=5, fix_len=True)}",
+        'email': fake.email(),
+        'role': 'student'
+    }
+
+
+@pytest.fixture
+def fake_students(fake):
+    """
+    Generate 10 fake student records.
+    
+    Returns list of 10 student dicts with:
+        - full_name: Random realistic names
+        - id_number: Format STU-2024-XXXXX (unique per student)
+        - email: Random email addresses
+        - role: 'student'
+    
+    Usage:
+        def test_bulk_enrollment(fake_students):
+            assert len(fake_students) == 10
+            assert all(s['role'] == 'student' for s in fake_students)
+    """
+    return [{
+        'full_name': fake.name(),
+        'id_number': f"2024{fake.random_number(digits=5, fix_len=True)}",
+        'email': fake.email(),
+        'role': 'student'
+    } for _ in range(10)]

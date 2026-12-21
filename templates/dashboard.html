@@ -175,7 +175,15 @@
   <div class="charts-row">
     <div class="chart-card">
       <div class="chart-title">7-Day Attendance Trend</div>
-      <div style="position:relative;height:180px;"><canvas id="trend-chart"></canvas></div>
+      {% if use_plotly and chart_html %}
+        <!-- Plotly Interactive Chart -->
+        <div id="attendance-chart-container" style="height:300px;">
+          {{ chart_html | safe }}
+        </div>
+      {% else %}
+        <!-- Fallback: Chart.js -->
+        <div style="position:relative;height:180px;"><canvas id="trend-chart"></canvas></div>
+      {% endif %}
     </div>
     <div class="chart-card">
       <div class="chart-title">Today's Breakdown</div>
@@ -370,7 +378,8 @@
   });
 })();
 
-// 7-day trend chart
+{% if not use_plotly %}
+// 7-day trend chart (Chart.js fallback)
 var trendCtx = document.getElementById('trend-chart');
 if (trendCtx) {
   new Chart(trendCtx, {
@@ -395,8 +404,9 @@ if (trendCtx) {
     }
   });
 }
+{% endif %}
 
-// Today's donut
+// Today's donut (always use Chart.js for donut)
 var donutCtx = document.getElementById('donut-chart');
 if (donutCtx) {
   var p = {{ present_count }}, l = {{ late_count }}, a = {{ absent_count }};

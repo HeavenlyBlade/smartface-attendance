@@ -144,12 +144,23 @@ def dashboard():
             
             chart_present.append(int(p))
             chart_late.append(int(l))
+        
+        # Generate Plotly chart HTML (if enabled in config)
+        chart_html = None
+        if app_config.USE_PLOTLY_CHARTS:
+            try:
+                from services.chart_generator import generate_attendance_trend_chart
+                chart_html = generate_attendance_trend_chart(chart_labels, chart_present, chart_late)
+            except Exception as chart_exc:
+                logger.error("Plotly chart generation error — %s", chart_exc)
+                chart_html = None
 
     except Exception as exc:
         logger.error("dashboard: DB error — %s", exc)
         present_count = late_count = total_users = absent_count = 0
         records = []
         chart_labels = chart_present = chart_late = []
+        chart_html = None
 
     # Get schedules for dropdown
     schedules = []
@@ -193,6 +204,8 @@ def dashboard():
         chart_labels=_json.dumps(chart_labels),
         chart_present=_json.dumps(chart_present),
         chart_late=_json.dumps(chart_late),
+        chart_html=chart_html,
+        use_plotly=app_config.USE_PLOTLY_CHARTS,
     )
 
 
