@@ -432,3 +432,102 @@ def mock_attendance(test_db, mock_students, mock_schedules):
         "late": late_records,
         "absent": absent_records,
     }
+
+
+# ---------------------------------------------------------------------------
+# OpenCV and Excel Testing Fixtures
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def dark_image():
+    """Generate a synthetically dark test image (brightness < MIN_BRIGHTNESS)."""
+    import numpy as np
+    import cv2
+    
+    # Create dark gray image (brightness ~20)
+    img = np.ones((480, 640, 3), dtype=np.uint8) * 20
+    return img
+
+
+@pytest.fixture
+def bright_image():
+    """Generate a synthetically bright test image (brightness > MAX_BRIGHTNESS)."""
+    import numpy as np
+    import cv2
+    
+    # Create bright image (brightness ~230)
+    img = np.ones((480, 640, 3), dtype=np.uint8) * 230
+    return img
+
+
+@pytest.fixture
+def blurry_image():
+    """Generate a synthetically blurry test image (blur score < MIN_BLUR_THRESHOLD)."""
+    import numpy as np
+    import cv2
+    
+    # Create image and apply heavy blur
+    img = np.random.randint(100, 150, (480, 640, 3), dtype=np.uint8)
+    img = cv2.GaussianBlur(img, (51, 51), 0)
+    return img
+
+
+@pytest.fixture
+def good_quality_image():
+    """Generate a good quality test image (passes all checks)."""
+    import numpy as np
+    import cv2
+    
+    # Create good quality image with face-like pattern
+    img = np.ones((480, 640, 3), dtype=np.uint8) * 150
+    
+    # Add face-like features (ellipse for face, circles for eyes)
+    cv2.ellipse(img, (320, 240), (100, 130), 0, 0, 360, (120, 120, 120), -1)
+    cv2.circle(img, (280, 220), 10, (50, 50, 50), -1)
+    cv2.circle(img, (360, 220), 10, (50, 50, 50), -1)
+    
+    return img
+
+
+@pytest.fixture
+def small_face_image():
+    """Generate image with face <10% of frame."""
+    import numpy as np
+    import cv2
+    
+    # Large frame with tiny face
+    img = np.ones((480, 640, 3), dtype=np.uint8) * 150
+    
+    # Small face in corner (20x20 = 400px, frame = 307200px, ~0.13%)
+    cv2.ellipse(img, (100, 100), (10, 13), 0, 0, 360, (120, 120, 120), -1)
+    cv2.circle(img, (95, 95), 2, (50, 50, 50), -1)
+    cv2.circle(img, (105, 95), 2, (50, 50, 50), -1)
+    
+    return img
+
+
+@pytest.fixture
+def large_face_image():
+    """Generate image with face >70% of frame."""
+    import numpy as np
+    import cv2
+    
+    # Small frame with large face
+    img = np.ones((480, 640, 3), dtype=np.uint8) * 150
+    
+    # Large face covering most of frame
+    cv2.ellipse(img, (320, 240), (280, 350), 0, 0, 360, (120, 120, 120), -1)
+    cv2.circle(img, (220, 180), 30, (50, 50, 50), -1)
+    cv2.circle(img, (420, 180), 30, (50, 50, 50), -1)
+    
+    return img
+
+
+@pytest.fixture
+def empty_frame():
+    """Generate frame with no faces (plain background)."""
+    import numpy as np
+    
+    # Plain gray background
+    img = np.ones((480, 640, 3), dtype=np.uint8) * 128
+    return img
