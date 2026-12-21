@@ -1,0 +1,22 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "file": "templates/dashboard.html",
+      "line": 320,
+      "issue": "Hidden ID column in WebSocket renderRows() function causes table misalignment",
+      "evidence": "Line 320 contains: '<td style=\"display:none\">' + esc(r.id_number) + '</td>' — creates 6 <td> elements (1 hidden + 5 visible) but table has only 5 <th> headers",
+      "consequence": "When WebSocket pushes new attendance records via socket.on('new_attendance'), dynamically rendered rows have misaligned columns (ID NUMBER column shows time data)",
+      "correction": "Delete line 320: + '<td style=\"display:none\">' + esc(r.id_number) + '</td>'"
+    },
+    {
+      "file": "templates/dashboard.html",
+      "line": 307,
+      "issue": "Empty state colspan mismatch with table structure",
+      "evidence": "Line 307 contains: return '<tr><td colspan=\"6\"><div class=\"empty-state\">' — but table has only 5 columns (Name, Time In, Time Out, Status, Confidence)",
+      "consequence": "Browser rendering inconsistency - empty state row spans 6 columns while table structure has 5 headers",
+      "correction": "Change line 307 from colspan=\"6\" to colspan=\"5\""
+    }
+  ],
+  "reviewDoc": "c:/Users/Asus/Desktop/SmartFace/.agents/review.md"
+}

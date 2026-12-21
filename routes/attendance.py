@@ -92,6 +92,10 @@ def dashboard():
             present_count = sum(1 for r in records if r.get('status') == 'present')
             late_count = sum(1 for r in records if r.get('status') == 'late')
             absent_count = sum(1 for r in records if r.get('status') == 'absent')
+            # Get total enrolled students for this schedule
+            total_users = (execute_query(
+                "SELECT COUNT(DISTINCT user_id) AS cnt FROM user_schedules WHERE schedule_id=?",
+                params=(schedule_id,), fetchone=True) or {}).get("cnt", 0)
         else:
             # Global counts for "All Classes" view
             present_count = (execute_query(

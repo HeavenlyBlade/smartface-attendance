@@ -1,0 +1,34 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "severity": "HIGH",
+      "issue": "Summary counts (present_count, late_count, absent_count) ignore schedule_id filter and always show global totals across all schedules. When faculty filters by class, the summary cards show wrong numbers.",
+      "file": "routes/attendance.py",
+      "line": "78-91",
+      "fix": "When schedule_id is provided, compute counts from the filtered records list instead of querying all attendance: present_count = sum(1 for r in records if r.get('status') == 'present')"
+    },
+    {
+      "severity": "HIGH",
+      "issue": "API endpoint /api/live-feed does not include late_minutes field in response, causing late minutes to disappear after real-time updates (works on initial page load but breaks after 3-second poll).",
+      "file": "routes/api.py",
+      "line": "349-361",
+      "fix": "Add late_minutes to the safe.append() dictionary: 'late_minutes': r.get('late_minutes')"
+    },
+    {
+      "severity": "HIGH",
+      "issue": "JavaScript dashboard.js does not render late_minutes from API response. The statusBadge() function and renderRows() need to handle late_minutes parameter.",
+      "file": "static/js/dashboard.js",
+      "line": "23-28, 59",
+      "fix": "Update statusBadge(status, lateMinutes) to include late minutes in the badge text, and pass r.late_minutes when calling statusBadge() in renderRows()"
+    },
+    {
+      "severity": "HIGH",
+      "issue": "7-day attendance trend chart always shows global data even when schedule_id is selected, creating inconsistency where table shows filtered data but chart shows unfiltered data.",
+      "file": "routes/attendance.py",
+      "line": "93-108",
+      "fix": "When schedule_id is provided, use JOIN with user_schedules to count only attendance records for students in that schedule: SELECT COUNT(*) FROM attendance a JOIN user_schedules us ON a.user_id = us.user_id WHERE a.date=? AND us.schedule_id=?"
+    }
+  ],
+  "reviewDoc": "c:\\Users\\Asus\\Desktop\\SmartFace\\.agents\\phase2_review.md"
+}

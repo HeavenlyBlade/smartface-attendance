@@ -1,0 +1,10 @@
+Multi-Face Recognition Benchmark Results
+================================================================================
+
+Test Date: 2026-12-16 22:08:50
+Mode: Synthetic
+
+1 faces: 100.2ms (detected: 0, avg: 0.0ms/face)
+2 faces: 29.2ms (detected: 0, avg: 0.0ms/face)
+3 faces: 0.8ms (detected: 0, avg: 0.0ms/face)
+5 faces: 1.0ms (detected: 0, avg: 0.0ms/face)

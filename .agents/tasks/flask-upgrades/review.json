@@ -1,0 +1,20 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "severity": "blocker",
+      "category": "runtime_error",
+      "title": "Invalid Flask-Limiter API usage - limiter.check() does not exist",
+      "locations": [
+        "routes/api.py:51-53 (enroll endpoint)",
+        "routes/api.py:281-283 (live_feed endpoint)",
+        "routes/api.py:320-322 (recognize endpoint)",
+        "routes/auth.py:57-62 (login endpoint)"
+      ],
+      "evidence": "Flask-Limiter 3.5.0 does not have a check() method. The code uses getattr(current_app, 'limiter', None) followed by limiter.check() which will raise AttributeError when rate limits are enforced.",
+      "consequence": "When any user triggers a rate-limited endpoint after exceeding the threshold (e.g., 6th login attempt in 1 minute), the application raises AttributeError: 'Limiter' object has no attribute 'check', resulting in 500 Internal Server Error instead of 429 Rate Limit Exceeded.",
+      "correction": "Replace limiter.check() calls with valid Flask-Limiter API: (1) Use @limiter.limit() decorators on routes, OR (2) Use limiter.test() for manual checks (returns boolean), OR (3) Use limiter.shared_limit() for blueprint-level limits. The commit message claims decorators conflict with @role_required but provides no evidence. Flask-Limiter decorators are designed to stack with other decorators."
+    }
+  ],
+  "reviewDoc": "c:\\Users\\Asus\\Desktop\\SmartFace\\.agents\\tasks\\flask-upgrades\\review.md"
+}
