@@ -187,6 +187,34 @@
   }
 
   /* -----------------------------------------------------------------------
+     Quality warning display (OpenCV quality checks)
+  ----------------------------------------------------------------------- */
+  var qualityWarningTimeout = null;
+  
+  function displayQualityWarning(issue) {
+    if (!faceStatus) return;
+    
+    // Display quality issue in the face status area
+    faceStatus.textContent = issue;
+    faceStatus.style.display = '';
+    faceStatus.style.color = '#fbbf24'; // Amber color for warnings
+    
+    // Auto-hide after 2 seconds
+    if (qualityWarningTimeout) clearTimeout(qualityWarningTimeout);
+    qualityWarningTimeout = setTimeout(hideQualityWarning, 2000);
+  }
+  
+  function hideQualityWarning() {
+    if (!faceStatus) return;
+    faceStatus.textContent = 'No face detected';
+    faceStatus.style.color = ''; // Reset to default color
+    if (qualityWarningTimeout) {
+      clearTimeout(qualityWarningTimeout);
+      qualityWarningTimeout = null;
+    }
+  }
+
+  /* -----------------------------------------------------------------------
      Audio cues with smart debouncing
   ----------------------------------------------------------------------- */
   function triggerAudioCue(faces) {
@@ -328,6 +356,13 @@
       }
       
       var faces = (data && Array.isArray(data.faces)) ? data.faces : [];
+      
+      // Handle quality issues (soft warnings)
+      if (data.quality_issues && Array.isArray(data.quality_issues) && data.quality_issues.length > 0) {
+        displayQualityWarning(data.quality_issues[0]); // Show first issue
+      } else {
+        hideQualityWarning();
+      }
       
       // Reset idle text to default when face is detected
       if (kioskIdleText && faces && faces.length > 0) {

@@ -84,6 +84,14 @@ else:
 
 BRIGHTNESS_THRESHOLD: int = int(os.getenv("BRIGHTNESS_THRESHOLD", 50))
 
+# OpenCV preprocessing and quality checks
+USE_OPENCV_PREFILTER: bool = os.getenv("USE_OPENCV_PREFILTER", "1").lower() in ("1", "true", "yes")
+MIN_BRIGHTNESS: int = int(os.getenv("MIN_BRIGHTNESS", 40))
+MAX_BRIGHTNESS: int = int(os.getenv("MAX_BRIGHTNESS", 220))
+MIN_BLUR_THRESHOLD: int = int(os.getenv("MIN_BLUR_THRESHOLD", 100))
+MIN_FACE_SIZE_PCT: float = float(os.getenv("MIN_FACE_SIZE_PCT", 10.0))
+MAX_FACE_SIZE_PCT: float = float(os.getenv("MAX_FACE_SIZE_PCT", 70.0))
+
 # ---------------------------------------------------------------------------
 # Flask-Caching configuration
 # ---------------------------------------------------------------------------

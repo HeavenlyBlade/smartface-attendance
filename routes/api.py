@@ -373,6 +373,7 @@ def live_feed():
 def recognize():
     """
     Frame recognition pipeline with real-time WebSocket notifications.
+    Includes OpenCV quality validation before InsightFace recognition.
     Rate limited to 100 requests per minute per IP.
     """
     t_total_start = time.monotonic()
@@ -390,6 +391,38 @@ def recognize():
     if image_b64.startswith("data:"):
         image_b64 = image_b64.split(",", 1)[-1]
 
+    # Step 1: Decode image for quality checks
+    t_quality_start = time.monotonic()
+    try:
+        import base64
+        import numpy as np
+        import cv2
+        img_data = base64.b64decode(image_b64)
+        np_arr = np.frombuffer(img_data, np.uint8)
+        frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+        if frame is None:
+            return jsonify({"error": "Could not decode image"}), 400
+    except Exception as exc:
+        logger.warning("recognize: failed to decode image for quality check: %s", exc)
+        return jsonify({"error": "Invalid image payload"}), 400
+    
+    # Step 2: Run quality validation (OpenCV)
+    try:
+        from services.image_quality import validate_image_quality
+        quality_result = validate_image_quality(frame)
+        t_quality = (time.monotonic() - t_quality_start) * 1000
+        
+        # If quality issues detected, return soft warning (not blocking)
+        if not quality_result["passed"]:
+            logger.info("recognize: quality issues detected - %s (continuing anyway)", quality_result["issues"])
+            # Note: We continue to recognition even with quality issues (soft warnings)
+            # This prevents false negatives from overly strict quality checks
+    except Exception as exc:
+        logger.warning("recognize: quality validation failed: %s (continuing anyway)", exc)
+        t_quality = (time.monotonic() - t_quality_start) * 1000
+        quality_result = {"passed": True, "issues": [], "details": {}}
+
+    # Step 3: Face recognition (InsightFace)
     t_start = time.monotonic()
     try:
         faces = face_service.recognize_frame(image_b64)
@@ -469,9 +502,15 @@ def recognize():
     
     # Log overall performance breakdown
     if t_total > 0.5:
-        logger.info("recognize: total=%.3fs (recognition=%.3fs, db=%.3fs)", t_total, t_recognition, t_db)
+        logger.info("recognize: total=%.3fs (quality=%.3fs, recognition=%.3fs, db=%.3fs)", 
+                   t_total, t_quality / 1000, t_recognition, t_db)
 
-    return jsonify({"faces": faces}), 200
+    # Include quality issues in response (soft warnings for frontend)
+    response_data = {"faces": faces}
+    if not quality_result["passed"]:
+        response_data["quality_issues"] = quality_result["issues"]
+
+    return jsonify(response_data), 200
 
 
 # ---------------------------------------------------------------------------

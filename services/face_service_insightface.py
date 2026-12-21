@@ -212,7 +212,7 @@ def encode_samples_insightface(image_list: list) -> list:
 
 def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> list:
     """
-    Recognize faces in a frame using InsightFace.
+    Recognize faces in a frame using InsightFace with optional OpenCV pre-detection.
     
     Args:
         image_b64: Base64-encoded JPEG image
@@ -253,6 +253,24 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
         raise ValueError("Could not decode image")
     t_decode = (time.monotonic() - t1) * 1000
     
+    # Step 1.5: OpenCV pre-detection (optional early rejection)
+    t_prefilter_start = time.monotonic()
+    from config import USE_OPENCV_PREFILTER
+    if USE_OPENCV_PREFILTER:
+        from services.image_quality import opencv_fast_face_check
+        has_face = opencv_fast_face_check(frame)
+        t_prefilter = (time.monotonic() - t_prefilter_start) * 1000
+        
+        if not has_face:
+            t_total = (time.monotonic() - t_start) * 1000
+            logger.info(
+                "⏱️  TIMING (OpenCV rejected): model_load=%.1fms | decode=%.1fms | opencv_prefilter=%.1fms | TOTAL=%.1fms (InsightFace skipped)",
+                t_model_load, t_decode, t_prefilter, t_total
+            )
+            return []
+    else:
+        t_prefilter = 0.0
+    
     # Step 2: Detect faces and extract embeddings (InsightFace expects BGR)
     t2 = time.monotonic()
     faces = app.get(frame)
@@ -261,8 +279,8 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
     if not faces:
         t_total = (time.monotonic() - t_start) * 1000
         logger.info(
-            "⏱️  TIMING (no faces): model_load=%.1fms | decode=%.1fms | detection=%.1fms | TOTAL=%.1fms",
-            t_model_load, t_decode, t_detection, t_total
+            "⏱️  TIMING (no faces): model_load=%.1fms | decode=%.1fms | opencv_prefilter=%.1fms | detection=%.1fms | TOTAL=%.1fms",
+            t_model_load, t_decode, t_prefilter, t_detection, t_total
         )
         return []
     
@@ -323,9 +341,9 @@ def recognize_frame_insightface(image_b64: str, enrolled_embeddings: dict) -> li
     t_total = (time.monotonic() - t_start) * 1000
     
     logger.info(
-        "⏱️  TIMING: model_load=%.1fms | decode=%.1fms | detection+embedding=%.1fms | "
+        "⏱️  TIMING: model_load=%.1fms | decode=%.1fms | opencv_prefilter=%.1fms | detection+embedding=%.1fms | "
         "matching=%.1fms (n=%d enrollments, %d faces) | TOTAL=%.1fms",
-        t_model_load, t_decode, t_detection, t_matching_total,
+        t_model_load, t_decode, t_prefilter, t_detection, t_matching_total,
         len(enrolled_embeddings), len(results), t_total
     )
     
