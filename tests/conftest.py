@@ -169,3 +169,266 @@ def auth_client(test_app):
             assert response.status_code == 403
     """
     return AuthenticatedClient(test_app)
+
+
+# ---------------------------------------------------------------------------
+# Enhanced E2E Test Fixtures
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def test_db():
+    """
+    Provides a clean test database connection.
+    
+    For SQLite: Uses the existing APPDATA test database (cleaned per test).
+    Can be extended for PostgreSQL by setting TESTING_DB_URI environment variable.
+    
+    Yields the database connection and cleans up test data after each test.
+    """
+    from models.db import get_connection
+    
+    conn = get_connection()
+    
+    # Clean up test data before test
+    _cleanup_test_data()
+    
+    yield conn
+    
+    # Clean up test data after test
+    _cleanup_test_data()
+
+
+def _cleanup_test_data():
+    """Remove all test data from database tables (except seed data)."""
+    from models.db import execute_query
+    
+    try:
+        # Delete test attendance records (keep structure)
+        execute_query("DELETE FROM attendance WHERE id > 0", commit=True)
+        
+        # Delete test face encodings (keep structure)
+        execute_query("DELETE FROM face_encodings WHERE id > 0", commit=True)
+        
+        # Delete test users except seed admin (id=1)
+        execute_query("DELETE FROM users WHERE id > 1", commit=True)
+        
+        # Delete test schedules except default (id=1)
+        execute_query("DELETE FROM schedules WHERE id > 1", commit=True)
+        
+        # Delete test audit logs
+        execute_query("DELETE FROM audit_logs WHERE id > 0", commit=True)
+        
+    except Exception as e:
+        # Non-fatal - database might be in memory or not initialized
+        pass
+
+
+@pytest.fixture
+def mock_users(test_db):
+    """
+    Create mock user accounts for E2E testing.
+    
+    Returns dict with:
+        - admin: Admin user (id=1, pre-seeded)
+        - faculty: Faculty user for teaching/monitoring
+        - students: List of 3 student users with different departments
+    """
+    from models.user import create_user
+    from werkzeug.security import generate_password_hash
+    
+    # Admin user (id=1) is pre-seeded, fetch it
+    from models.user import get_user_by_id
+    admin = get_user_by_id(1)
+    
+    # Create faculty user
+    faculty_id = create_user(
+        full_name="Dr. Jane Smith",
+        email="faculty@test.com",
+        password_hash=generate_password_hash("faculty123"),
+        role="faculty",
+        id_number="FAC-2024-001",
+        department="Computer Science",
+        consent_given=1,
+    )
+    faculty = get_user_by_id(faculty_id)
+    
+    # Create student users
+    students = []
+    student_data = [
+        ("John Doe", "john@test.com", "STU-2024-001", "BSIT"),
+        ("Alice Wong", "alice@test.com", "STU-2024-002", "BSCS"),
+        ("Bob Martinez", "bob@test.com", "STU-2024-003", "BSCE"),
+    ]
+    
+    for full_name, email, id_num, dept in student_data:
+        student_id = create_user(
+            full_name=full_name,
+            email=email,
+            password_hash=generate_password_hash("student123"),
+            role="student",
+            id_number=id_num,
+            department=dept,
+            consent_given=1,
+        )
+        students.append(get_user_by_id(student_id))
+    
+    return {
+        "admin": admin,
+        "faculty": faculty,
+        "students": students,
+    }
+
+
+@pytest.fixture
+def mock_schedules(test_db, mock_users):
+    """
+    Create mock schedules for E2E testing.
+    
+    Returns dict with:
+        - student_schedule: Default student schedule (8AM-5PM, Mon-Fri)
+        - faculty_schedule: Faculty schedule (7:30AM-5:30PM, Mon-Fri)
+    """
+    from models.schedule import create_schedule
+    
+    # Create student schedule
+    student_schedule_id = create_schedule(
+        name="Student Schedule - BSIT",
+        department="BSIT",
+        days_of_week="Monday,Tuesday,Wednesday,Thursday,Friday",
+        start_time="08:00:00",
+        end_time="17:00:00",
+        grace_period_mins=15,
+        is_default=1,
+        is_active=1,
+        role="student",
+    )
+    
+    # Create faculty schedule
+    faculty_schedule_id = create_schedule(
+        name="Faculty Schedule - CS Department",
+        department="Computer Science",
+        days_of_week="Monday,Tuesday,Wednesday,Thursday,Friday",
+        start_time="07:30:00",
+        end_time="17:30:00",
+        grace_period_mins=10,
+        is_default=1,
+        is_active=1,
+        role="faculty",
+    )
+    
+    from models.schedule import get_schedule_by_id
+    
+    return {
+        "student_schedule": get_schedule_by_id(student_schedule_id),
+        "faculty_schedule": get_schedule_by_id(faculty_schedule_id),
+    }
+
+
+@pytest.fixture
+def mock_students(test_db):
+    """
+    Create 5 mock students for comprehensive E2E testing.
+    
+    Returns list of 5 student user dicts with:
+        - Different departments (BSIT, BSCS, BSCE, BSBA, BSA)
+        - Sequential ID numbers (STU-2024-101 to STU-2024-105)
+        - All with consent_given=1
+    """
+    from models.user import create_user, get_user_by_id
+    from werkzeug.security import generate_password_hash
+    
+    students_data = [
+        ("Student One", "student1@test.com", "STU-2024-101", "BSIT"),
+        ("Student Two", "student2@test.com", "STU-2024-102", "BSCS"),
+        ("Student Three", "student3@test.com", "STU-2024-103", "BSCE"),
+        ("Student Four", "student4@test.com", "STU-2024-104", "BSBA"),
+        ("Student Five", "student5@test.com", "STU-2024-105", "BSA"),
+    ]
+    
+    students = []
+    for full_name, email, id_num, dept in students_data:
+        student_id = create_user(
+            full_name=full_name,
+            email=email,
+            password_hash=generate_password_hash("test123"),
+            role="student",
+            id_number=id_num,
+            department=dept,
+            consent_given=1,
+        )
+        students.append(get_user_by_id(student_id))
+    
+    return students
+
+
+@pytest.fixture
+def mock_attendance(test_db, mock_students, mock_schedules):
+    """
+    Create sample attendance records for E2E testing.
+    
+    Returns dict with:
+        - present: List of on-time attendance records
+        - late: List of late attendance records
+        - absent: List of absent records (manual)
+    """
+    from models.db import execute_query
+    from datetime import date, time
+    
+    today = date.today().isoformat()
+    student_schedule_id = mock_schedules["student_schedule"]["id"]
+    
+    # Create present records (first 2 students, on-time)
+    present_records = []
+    for i in range(2):
+        student = mock_students[i]
+        execute_query(
+            "INSERT INTO attendance (user_id, date, time_in, status, confidence, schedule_id, late_minutes) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params=(student["id"], today, "07:55:00", "present", 0.95, student_schedule_id, 0),
+            commit=True,
+        )
+        record = execute_query(
+            "SELECT * FROM attendance WHERE user_id = ? AND date = ?",
+            params=(student["id"], today),
+            fetchone=True,
+        )
+        present_records.append(dict(record))
+    
+    # Create late records (next 2 students)
+    late_records = []
+    for i in range(2, 4):
+        student = mock_students[i]
+        execute_query(
+            "INSERT INTO attendance (user_id, date, time_in, status, confidence, schedule_id, late_minutes, late_reason) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params=(student["id"], today, "08:20:00", "late", 0.92, student_schedule_id, 20, "Traffic"),
+            commit=True,
+        )
+        record = execute_query(
+            "SELECT * FROM attendance WHERE user_id = ? AND date = ?",
+            params=(student["id"], today),
+            fetchone=True,
+        )
+        late_records.append(dict(record))
+    
+    # Create manual absent record (last student)
+    absent_records = []
+    student = mock_students[4]
+    execute_query(
+        "INSERT INTO attendance (user_id, date, status, marked_by, schedule_id) "
+        "VALUES (?, ?, ?, ?, ?)",
+        params=(student["id"], today, "absent", 1, student_schedule_id),
+        commit=True,
+    )
+    record = execute_query(
+        "SELECT * FROM attendance WHERE user_id = ? AND date = ?",
+        params=(student["id"], today),
+        fetchone=True,
+    )
+    absent_records.append(dict(record))
+    
+    return {
+        "present": present_records,
+        "late": late_records,
+        "absent": absent_records,
+    }
