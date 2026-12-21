@@ -1,43 +1,72 @@
-# Environment — NEVER commit this
-.env
-
 # Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.pdb
-.pytest_cache/
-.hypothesis/
-
-# SQLite databases
-*.db
-*.sqlite
-*.sqlite3
-
-# Uploads (face samples — personal biometric data)
-uploads/
-
-# Logs
-*.log
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
 
 # Virtual environments
 venv/
-.venv/
+ENV/
 env/
 
-# Build artifacts
-*.egg-info/
-dist/
-build/
-
-# IDE
+# IDEs
 .vscode/
 .idea/
+*.swp
+*.swo
+*~
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.json
+test_results.json
+quick_test.py
+
+# Database
+*.db
+*.db-journal
+
+# Logs
+logs/
+*.log
 
 # OS
 .DS_Store
 Thumbs.db
-models/*.dat
-models/*.bz2
-*.exe
+
+# Environment
+.env
+.env.local
+
+# Temporary files
+*.tmp
+*.bak
+
+# Worktrees and agent artifacts
+.worktrees/
+.workflow/
+.agents/
+
+# Performance diagnosis
+PERFORMANCE_DIAGNOSIS.md
+benchmark_results.txt
+test_*.jpg
+check_enrollments.py
