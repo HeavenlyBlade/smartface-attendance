@@ -267,6 +267,29 @@ def create_app() -> Flask:
                 "Face service unavailable — recognition will not work until "
                 "services/face_service.py is implemented."
             )
+        
+        # Initialize APScheduler for automated tasks
+        try:
+            from services.scheduler import initialize_scheduler, shutdown_scheduler
+            
+            scheduler_config = {
+                'SCHEDULER_ENABLED': config.SCHEDULER_ENABLED,
+                'DAILY_SUMMARY_TIME': config.DAILY_SUMMARY_TIME,
+                'WEEKLY_REPORT_DAY': config.WEEKLY_REPORT_DAY,
+                'FACE_CACHE_REFRESH_HOURS': config.FACE_CACHE_REFRESH_HOURS,
+            }
+            
+            initialize_scheduler(scheduler_config)
+            
+            # Register shutdown handler
+            import atexit
+            atexit.register(shutdown_scheduler)
+            
+        except Exception as exc:
+            logger.error(
+                "Could not initialize APScheduler: %s — automated tasks "
+                "(daily reports, cache refresh, cleanup) will not run.", exc
+            )
 
 
 

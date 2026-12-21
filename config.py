@@ -114,3 +114,26 @@ RATELIMIT_DEFAULTS: list = [
     os.getenv("RATELIMIT_DEFAULT_DAY", "200 per day"),
     os.getenv("RATELIMIT_DEFAULT_HOUR", "50 per hour"),
 ]
+
+# ---------------------------------------------------------------------------
+# Pandas Reports configuration
+# ---------------------------------------------------------------------------
+
+EXCEL_EXPORT_ENABLED: bool = os.getenv("EXCEL_EXPORT_ENABLED", "1").lower() in ("1", "true", "yes")
+
+# ---------------------------------------------------------------------------
+# APScheduler configuration
+# ---------------------------------------------------------------------------
+
+SCHEDULER_ENABLED: bool = os.getenv("SCHEDULER_ENABLED", "1").lower() in ("1", "true", "yes")
+DAILY_SUMMARY_TIME: str = os.getenv("DAILY_SUMMARY_TIME", "23:59")  # HH:MM format
+WEEKLY_REPORT_DAY: str = os.getenv("WEEKLY_REPORT_DAY", "sun")  # mon, tue, wed, thu, fri, sat, sun
+FACE_CACHE_REFRESH_HOURS: int = int(os.getenv("FACE_CACHE_REFRESH_HOURS", "6"))
+
+# ---------------------------------------------------------------------------
+# Pillow Image Processing configuration
+# ---------------------------------------------------------------------------
+
+AUTO_ENHANCE_IMAGES: bool = os.getenv("AUTO_ENHANCE_IMAGES", "1").lower() in ("1", "true", "yes")
+AUTO_ROTATE_EXIF: bool = os.getenv("AUTO_ROTATE_EXIF", "1").lower() in ("1", "true", "yes")
+MAX_IMAGE_SIZE: int = int(os.getenv("MAX_IMAGE_SIZE", "1024"))  # Max width/height in pixels

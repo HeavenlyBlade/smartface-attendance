@@ -115,6 +115,44 @@ def _ensure_migrations(conn) -> None:
         if "encoding_type" not in enc_cols:
             conn.execute("ALTER TABLE face_encodings ADD COLUMN encoding_type TEXT DEFAULT 'dlib'")
             logger.info("Added encoding_type column to face_encodings table")
+        
+        # Add tables for APScheduler features (Pandas reports, automated tasks)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS daily_summaries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date DATE NOT NULL UNIQUE,
+                total_present INTEGER DEFAULT 0,
+                total_late INTEGER DEFAULT 0,
+                total_absent INTEGER DEFAULT 0,
+                schedules_data TEXT,
+                generated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_daily_summaries_date ON daily_summaries(date)")
+        
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS faculty_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                faculty_id INTEGER NOT NULL,
+                week_start DATE NOT NULL,
+                week_end DATE NOT NULL,
+                report_data TEXT,
+                generated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (faculty_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_faculty_reports_faculty ON faculty_reports(faculty_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_faculty_reports_dates ON faculty_reports(week_start, week_end)")
+        
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS system_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                level TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_system_logs_created ON system_logs(created_at)")
 
         sched_cnt = conn.execute("SELECT COUNT(*) FROM schedules").fetchone()[0]
         if sched_cnt == 0:

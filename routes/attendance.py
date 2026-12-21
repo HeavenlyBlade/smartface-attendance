@@ -333,6 +333,65 @@ def reports_export():
 
 
 # ---------------------------------------------------------------------------
+# Reports Excel Export  (Pandas + openpyxl multi-sheet workbook)
+# ---------------------------------------------------------------------------
+
+@attendance_bp.route("/reports/export_excel")
+@role_required("admin", "faculty")
+def reports_export_excel():
+    """
+    GET /reports/export_excel — download enhanced Excel report with multiple sheets.
+    
+    Features:
+    - Sheet 1: Summary statistics (totals, percentages, averages)
+    - Sheet 2: By Schedule pivot table
+    - Sheet 3: By Date pivot table
+    - Sheet 4: Individual student records
+    - Sheet 5: Student analysis with attendance rates
+    """
+    # Check if Excel export is enabled
+    if not app_config.EXCEL_EXPORT_ENABLED:
+        return jsonify({"error": "Excel export is disabled in configuration."}), 403
+    
+    schedule_id = request.args.get("schedule_id", type=int)
+    start_date = request.args.get("start_date", "").strip()
+    end_date = request.args.get("end_date", "").strip()
+
+    # Default date range
+    if not start_date:
+        start_date = (date_type.today() - timedelta(days=30)).isoformat()
+    if not end_date:
+        end_date = date_type.today().isoformat()
+
+    # Validate date range
+    if start_date and end_date and start_date > end_date:
+        return jsonify({"error": "Start date cannot be after end date."}), 400
+
+    try:
+        from services.report_generator import generate_excel_report
+        
+        filters = {
+            'schedule_id': schedule_id,
+            'start_date': start_date,
+            'end_date': end_date
+        }
+        
+        excel_buffer = generate_excel_report(filters)
+        
+        filename = f"attendance_report_{date_type.today().isoformat()}.xlsx"
+        
+        return Response(
+            excel_buffer.getvalue(),
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
+        )
+        
+    except Exception as exc:
+        logger.error("Excel export error: %s", exc, exc_info=True)
+        return jsonify({"error": "Failed to generate Excel report."}), 500
+
+
+# ---------------------------------------------------------------------------
 # Manual Attendance Override  (Task 4.5 — Requirements 9.1–9.5)
 # ---------------------------------------------------------------------------
 

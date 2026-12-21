@@ -162,6 +162,15 @@
         <i data-lucide="download" style="width:16px;height:16px;margin-right:4px;"></i>
         Export CSV
       </a>
+      <a href="{{ url_for('attendance.reports_export_excel', 
+                          schedule_id=selected_schedule, 
+                          start_date=start_date, 
+                          end_date=end_date) }}"
+         class="btn btn-success"
+         style="background:#10b981;border-color:#10b981;">
+        <i data-lucide="file-spreadsheet" style="width:16px;height:16px;margin-right:4px;"></i>
+        Export Excel
+      </a>
     </div>
     {% endif %}
   </div>
