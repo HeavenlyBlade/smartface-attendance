@@ -517,12 +517,12 @@ def get_kiosk_students():
         students = []
         for row in rows:
             students.append({
-                "user_id": row[0],
-                "full_name": row[1],
-                "id_number": row[2],
-                "time_in": row[3],
-                "time_out": row[4],
-                "status": row[5] or "absent"
+                "user_id": row["user_id"],
+                "full_name": row["full_name"],
+                "id_number": row["id_number"],
+                "time_in": row.get("time_in"),
+                "time_out": row.get("time_out"),
+                "status": row.get("status") or "absent"
             })
         
         return jsonify({"students": students})

@@ -169,13 +169,12 @@ def log_attendance(user_id: int, confidence: float, scanner_id: str = "Main Kios
             params=(user_id, today),
             fetchone=True
         )
-        if not existing or not existing[0]:
+        if not existing or not existing.get('time_in'):
             logger.debug("log_attendance: check_out mode but no time_in exists for user_id=%d", user_id)
             return {"logged": False, "reason": "no_time_in"}
         
         # Check 5-minute gap
-        from datetime import datetime
-        time_in_dt = datetime.strptime(f"{today} {existing[0]}", "%Y-%m-%d %H:%M:%S")
+        time_in_dt = datetime.strptime(f"{today} {existing['time_in']}", "%Y-%m-%d %H:%M:%S")
         elapsed_seconds = (now - time_in_dt).total_seconds()
         if elapsed_seconds < 300:
             logger.debug("log_attendance: check_out too soon (%.1fs elapsed) for user_id=%d", elapsed_seconds, user_id)

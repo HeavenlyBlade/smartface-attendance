@@ -1,5 +1,5 @@
-"""
-tests/test_e2e_simulation.py — End-to-end scenario tests for SmartFace
+﻿"""
+tests/test_e2e_simulation.py 窶・End-to-end scenario tests for SmartFace
 
 Scenarios
 ---------
@@ -12,7 +12,7 @@ Scenarios
 Requirements
 ------------
 - Simulate complete user workflows from login to task completion
-- Test cross-feature interactions (e.g., kiosk → dashboard → reports)
+- Test cross-feature interactions (e.g., kiosk 竊・dashboard 竊・reports)
 - Verify WebSocket updates and real-time data flow
 - Mock face recognition for deterministic results
 - Target realistic usage patterns
@@ -162,7 +162,7 @@ class TestKioskCheckInFlow:
         response = auth_client.post(
             '/api/recognize',
             data=json.dumps({
-                'frame': 'base64_fake_image_data',
+                'image': 'base64_fake_image_data',
                 'mode': 'check_in',
                 'schedule_id': schedule_id,
             }),
@@ -261,6 +261,7 @@ class TestKioskCheckOutFlow:
         check_out_time = datetime.combine(date.today(), time(17, 0, 0))
         mock_datetime.now.return_value = check_out_time
         mock_datetime.combine = datetime.combine
+        mock_datetime.strptime = datetime.strptime
         
         # Step 3: Simulate face recognition (check-out)
         mock_recognize.return_value = [{
@@ -272,7 +273,7 @@ class TestKioskCheckOutFlow:
         response = auth_client.post(
             '/api/recognize',
             data=json.dumps({
-                'frame': 'base64_fake_image_data',
+                'image': 'base64_fake_image_data',
                 'mode': 'check_out',
                 'schedule_id': schedule_id,
             }),
@@ -295,7 +296,7 @@ class TestKioskCheckOutFlow:
         response = auth_client.post(
             '/api/recognize',
             data=json.dumps({
-                'frame': 'base64_fake_image_data',
+                'image': 'base64_fake_image_data',
                 'mode': 'check_out',
                 'schedule_id': schedule_id,
             }),
@@ -343,7 +344,7 @@ class TestKioskCheckOutFlow:
         response = auth_client.post(
             '/api/recognize',
             data=json.dumps({
-                'frame': 'base64_fake_image_data',
+                'image': 'base64_fake_image_data',
                 'mode': 'check_out',
                 'schedule_id': schedule_id,
             }),
@@ -545,7 +546,7 @@ class TestMultiFaceRecognitionPipeline:
         response = auth_client.post(
             '/api/recognize',
             data=json.dumps({
-                'frame': 'base64_fake_image_with_multiple_faces',
+                'image': 'base64_fake_image_with_multiple_faces',
                 'mode': 'check_in',
                 'schedule_id': schedule_id,
             }),
@@ -630,11 +631,12 @@ class TestMultiFaceRecognitionPipeline:
             check_out_time = datetime.combine(date.today(), time(17, 0, 0))
             mock_datetime.now.return_value = check_out_time
             mock_datetime.combine = datetime.combine
+            mock_datetime.strptime = datetime.strptime
             
             response = auth_client.post(
                 '/api/recognize',
                 data=json.dumps({
-                    'frame': 'base64_fake_image_with_multiple_faces',
+                    'image': 'base64_fake_image_with_multiple_faces',
                     'mode': 'check_out',
                     'schedule_id': schedule_id,
                 }),
@@ -666,7 +668,7 @@ class TestCrossFeatureIntegration:
     
     @patch('services.face_service.recognize_frame')
     def test_kiosk_to_dashboard_to_reports(self, mock_recognize, auth_client, mock_students, mock_schedules):
-        """Data should flow correctly from kiosk → dashboard → reports."""
+        """Data should flow correctly from kiosk 竊・dashboard 竊・reports."""
         from models.db import execute_query
         
         auth_client.set_session(user_id=1, role='admin')
@@ -685,7 +687,7 @@ class TestCrossFeatureIntegration:
         response = auth_client.post(
             '/api/recognize',
             data=json.dumps({
-                'frame': 'base64_fake_image',
+                'image': 'base64_fake_image',
                 'mode': 'check_in',
                 'schedule_id': schedule_id,
             }),
@@ -718,3 +720,4 @@ class TestCrossFeatureIntegration:
         csv_data = response.data.decode('utf-8')
         assert student['full_name'] in csv_data or student['id_number'] in csv_data, \
             f"Student {student['full_name']} should appear in CSV export"
+
