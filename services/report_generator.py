@@ -46,7 +46,7 @@ def _fetch_attendance_data(
             a.id, a.user_id, a.date, a.time_in, a.time_out, 
             a.status, a.confidence, a.schedule_id, a.late_minutes,
             u.full_name, u.id_number, u.role,
-            s.subject_name, s.start_time, s.end_time
+            s.name as subject_name, s.start_time, s.end_time
         FROM attendance a
         JOIN users u ON a.user_id = u.id
         LEFT JOIN schedules s ON a.schedule_id = s.id

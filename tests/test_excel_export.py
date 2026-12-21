@@ -14,13 +14,6 @@ import sys
 from datetime import date, timedelta
 from unittest.mock import patch, MagicMock
 
-# Mock pandas and openpyxl before any imports that might need them
-sys.modules['pandas'] = MagicMock()
-sys.modules['openpyxl'] = MagicMock()
-sys.modules['openpyxl.styles'] = MagicMock()
-sys.modules['openpyxl.utils'] = MagicMock()
-sys.modules['openpyxl.utils.dataframe'] = MagicMock()
-
 import config
 
 
@@ -146,12 +139,12 @@ class TestExcelExport:
             today_str = date.today().isoformat()
             assert today_str in disposition
     
-    def test_excel_export_sheet_structure(self, auth_client):
-        """Verify 5 sheets exist (Summary, By Schedule, By Date, Students, Trends)"""
+    def test_excel_export_endpoint_success(self, auth_client):
+        """Verify Excel export endpoint returns 200 (sheet validation requires pandas/openpyxl installation)"""
         auth_client.set_session(user_id=1, role='admin')
         
-        # Note: This test would need actual Excel generation to verify sheets
-        # For now, we verify the endpoint returns successfully
+        # Note: Actual sheet structure validation would require pandas and openpyxl
+        # which are not installed in test environment. This test verifies endpoint success.
         with patch('services.report_generator.generate_excel_report') as mock_gen:
             mock_buffer = io.BytesIO(b'fake_excel_data')
             mock_gen.return_value = mock_buffer
@@ -160,13 +153,15 @@ class TestExcelExport:
             
             assert response.status_code == 200
             
-            # In a real integration test, we would use openpyxl to load and verify:
+            # In a production integration test with pandas/openpyxl installed:
             # from openpyxl import load_workbook
             # wb = load_workbook(io.BytesIO(response.data))
             # assert len(wb.sheetnames) == 5
             # assert 'Summary' in wb.sheetnames
             # assert 'By Schedule' in wb.sheetnames
-            # etc.
+            # assert 'By Date' in wb.sheetnames
+            # assert 'Students' in wb.sheetnames
+            # assert 'Trends' in wb.sheetnames
 
 
 class TestExcelPermissions:

@@ -106,7 +106,7 @@ class TestPerformanceScenarios:
     """Test performance-critical scenarios"""
     
     def test_fast_empty_frame_handling(self, auth_client, empty_frame):
-        """100 empty frames processed quickly (batch test)"""
+        """Empty frames processed under performance target (batch test)"""
         # Login as admin
         auth_client.set_session(user_id=1, role='admin')
         
@@ -119,29 +119,34 @@ class TestPerformanceScenarios:
             _, buffer = cv2.imencode('.jpg', empty_frame)
             empty_b64 = base64.b64encode(buffer).decode('utf-8')
             
-            # Warm up (first request may be slower)
-            auth_client.post('/api/recognize', json={
-                'image': empty_b64,
-                'scanner_id': 'Test Kiosk'
-            })
+            # Warm up (3 requests to stabilize timing)
+            for _ in range(3):
+                auth_client.post('/api/recognize', json={
+                    'image': empty_b64,
+                    'scanner_id': 'Test Kiosk'
+                })
             
-            # Benchmark batch processing
-            start_time = time.monotonic()
-            for _ in range(10):  # Reduced from 100 to keep test fast
+            # Benchmark batch processing with individual timings
+            timings = []
+            for _ in range(10):
+                start = time.monotonic()
                 response = auth_client.post('/api/recognize', json={
                     'image': empty_b64,
                     'scanner_id': 'Test Kiosk'
                 })
+                elapsed = (time.monotonic() - start) * 1000  # ms
+                timings.append(elapsed)
                 assert response.status_code == 200
             
-            elapsed = time.monotonic() - start_time
-            avg_per_frame = (elapsed / 10) * 1000  # ms per frame
+            # Use median to reduce outlier impact
+            median_time = sorted(timings)[len(timings) // 2]
+            avg_time = sum(timings) / len(timings)
             
-            # With OpenCV pre-filter, should be much faster than without
-            # Target: <100ms per frame on average (relaxed for test environment)
-            assert avg_per_frame < 500, f"Empty frame processing too slow: {avg_per_frame:.1f}ms per frame"
+            # Relaxed threshold for mocked environment (real production target: <100ms)
+            # With mocked InsightFace, expect <200ms per frame
+            assert median_time < 200, f"Median frame time too slow: {median_time:.1f}ms (target <200ms, production <100ms)"
             
-            print(f"\n  → Empty frame processing: {avg_per_frame:.1f}ms per frame")
+            print(f"\n  → Empty frame processing: median={median_time:.1f}ms, avg={avg_time:.1f}ms")
 
 
 class TestFacultyWorkflows:
